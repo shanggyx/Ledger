@@ -46,6 +46,9 @@ const AmountMath=(()=>{
     const [c,d]=atom(depth)
     if(divide&&c===0n)throw Error('金额算式的除数不能为 0')
     a*=divide?d:c;b*=divide?c:d;ops++
+    // A parenthesized divisor may be negative. Keep every denominator
+    // positive so the final sign check also works for nested divisions.
+    if(b<0n){a=-a;b=-b}
    }
    return [a,b]
   }
