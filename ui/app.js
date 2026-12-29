@@ -45,7 +45,7 @@ function dialog(title,body,actions='',wide=false){
 }
 function dismiss(){Clarify.close();Organizer.cancel();closeWhen(false);stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
 function resetView(){
- clearTimeout(timer);releaseEditor(false);resetBudgets()
+ clearTimeout(timer);releaseEditor(false);resetBudgets();Organizer.reset()
  screen='home';tab='overview';unit='month';at=B.stamp();from=at.slice(0,8)+'01';to=at.slice(0,10)
  mode='out';activeReport='';past=[];future=[];files=[];draft='';force='';localOnce=false;review=null;selectedId='';setting='general';clearFilters()
 }

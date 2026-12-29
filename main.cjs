@@ -9,6 +9,7 @@ const clients=require('./lib/assist-clients.cjs'),api=require('./lib/assist-api-
 const {executable}=require('./lib/assist-runtime.cjs')
 const update=require('./lib/update.cjs')
 const IntakeAI=require('./lib/intake-ai.cjs')
+const Organization=require('./lib/organize-store.cjs')
 const {Workspace}=require('./lib/workspace.cjs')
 const check=process.argv.includes('--ledger-check'),test=!app.isPackaged&&process.env.LEDGER_TEST==='1'
 const hidden=check||test
@@ -72,9 +73,13 @@ function openVault(){
   }catch(e){closeVault();throw Error('账本读取失败，已停止写入。请保留原工作区。')}
  }
 }
-function commit(next){
+function commit(next,batch){
  if(accounts.expired())throw Error('登录已过期')
- vault.write('book',next);book=next
+ if(batch?.organizedId){
+  if(Organization.status(vault)?.count!==batch.items.length&&batch.confirmedSubset!==true)throw Error('请确认只入账选中的流水')
+  Organization.accept(vault,batch.organizedId,next,batch.keepDraft)
+ }else vault.write('book',next)
+ book=next
 }
 const providers=()=>clients.ids.map(id=>clients.describe(id,executable))
 function preferences(){
@@ -82,7 +87,7 @@ function preferences(){
 }
 function snapshot(){
  openVault()
- return {...L.expose(book),prefs:preferences(),session:accounts.status(),version:app.getVersion(),workspace:storage.dir,storage:storage.status(),providers:providers(),reminder:L.due(book).reminder,latest,updateStatus}
+ return {...L.expose(book),organization:Organization.status(vault),prefs:preferences(),session:accounts.status(),version:app.getVersion(),workspace:storage.dir,storage:storage.status(),providers:providers(),reminder:L.due(book).reminder,latest,updateStatus}
 }
 function worker(arg){
  return new Promise((resolve,reject)=>{
@@ -237,6 +242,7 @@ async function handle(action,p){
  if(action==='draft'){
   vault.write('draft',InputLimits.assertText(p.text,InputLimits.get(book.prefs)));return true
  }
+ if(intakeJob?.running&&['import','key','model','client','install'].includes(action))throw Error('请先暂停整理并等待当前批次保存')
  if(action==='import'){
   const caps=InputLimits.get(book.prefs)
   const input=InputLimits.assertText(p.input??'',caps),files=p.files??[]
@@ -246,12 +252,13 @@ async function handle(action,p){
   const service=L.classificationService(preferences(),p.intake)
   const force=['in','out'].includes(p.force)?p.force:''
   if(p.organize===true){
+   if(Organization.status(vault))throw Error('已有一份未完成的整理，请先继续或放弃该进度')
    if(service==='local'||!clients.describe(service,executable).ready)throw Error('请先配置并选择可用的客户端或 API')
    if(hidden&&!test)throw Error('隔离验证不调用外部模型')
    const data=await worker({input,files,caps,force,organize:true})
    if(L.classificationService(preferences(),p.intake)!==service)throw Error('模型选择已改变，请重新整理')
    stopIntake()
-   intakeJob=require('./lib/organize.cjs').create(data,service,force,book.rows)
+   intakeJob=Organization.prepare(data,clients.describe(service,executable),force,book.rows,input)
    keepIntake()
    return intakeJob.preview()
   }
@@ -270,17 +277,37 @@ async function handle(action,p){
   }
   return result
  }
+ if(action==='organizeResume'){
+  if(intakeJob?.running)throw Error('当前批次正在保存，请稍候')
+  const provider=L.classificationService(preferences(),p.intake)
+  const service=provider==='local'?null:clients.describe(provider,executable)
+  const {job,result}=Organization.resume(vault,p.id,service,book.rows,p.input||'')
+  if(job&&hidden&&!test)throw Error('隔离验证不调用外部模型')
+  stopIntake()
+  if(job){intakeJob=job;keepIntake()}
+  return result
+ }
+ if(action==='organizeSave')return Organization.saveReview(vault,p)
+ if(action==='organizeDiscard'){
+  if(intakeJob?.running)throw Error('当前批次正在保存，请稍候')
+  Organization.discard(vault,p.id,p.confirmed)
+  if(intakeJob?.savedId===p.id)stopIntake()
+  return true
+ }
  if(action==='organize'){
   const job=intakeJob
-  if(!job?.preview||job.id!==p.id)throw Error('本次整理已结束，请重新提交')
-  keepIntake()
-  if(p.preview!==undefined)return job.preview(p.preview)
+  if(!job?.preview||job.id!==p.id)throw Error('本次预览已失效，请返回输入框继续已保存的整理或重新预览')
+  if(p.preview!==undefined){keepIntake();return job.preview(p.preview)}
   if(p.confirmed!==true)throw Error('请先预览并确认发送账单文字')
-  if(L.classificationService(preferences(),job.provider)!==job.provider||!clients.describe(job.provider,executable).ready)throw Error('当前服务不可用，请检查模型设置')
-  const chunk=await job.next(test?require('./tests/organize-fixture.cjs'):undefined)
-  if(job!==intakeJob)throw Error('本轮整理已停止')
-  if(chunk.finished)stopIntake()
-  return chunk
+  const info=clients.describe(job.provider,executable)
+  if(L.classificationService(preferences(),job.provider)!==job.provider||p.model!==info.model)throw Error('模型已更改，请返回后重新预览')
+  clearTimeout(intakeTimer)
+  try{
+   const chunk=await Organization.step(vault,job,info,test?require('./tests/organize-fixture.cjs'):undefined)
+   if(job!==intakeJob)throw Error('本轮整理已停止')
+   if(chunk.finished)stopIntake()
+   return chunk
+  }finally{if(job===intakeJob&&!job.running)keepIntake()}
  }
  if(action==='suggest'){
   if(!intakeJob||intakeJob.preview||intakeJob.id!==p.id)throw Error('核对已结束，请重新解析')
@@ -317,7 +344,7 @@ async function handle(action,p){
   if(['add','edit','remove','limits','undo'].includes(action)){
    if(L.guardRequired(book,action,p))await L.verify(accounts,book,p,action)
    const change=L.apply(book,action,p)
-   commit(change.next);alerts=change.alerts;title=change.title
+   commit(change.next,action==='add'&&p.batch?p:null);alerts=change.alerts;title=change.title
   }else if(action==='model'){
    const prefs=L.selectModel(book.prefs,p.provider)
    stopIntake()
@@ -347,11 +374,11 @@ async function handle(action,p){
 ipcMain.handle('ledger',async(e,action,p,generation)=>{
  try{
   if(!trusted(e)||storageError)throw Error(storageError||'来源无效')
-  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
+  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','organizeResume','organizeSave','organizeDiscard','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
   if(moveController||pendingStorage)throw Error('正在检查或迁移工作区，请稍候')
   if(leavingForUpdate||updateController&&action!=='state'&&action!=='draft')throw Error('更新正在进行，请稍候')
   if(p?.confirmed!==true){
-   const sensitive=['logout','forgetPassword','updateProfile','resetPassword','workspaceMove','remove','undo'].includes(action)
+   const sensitive=['logout','forgetPassword','updateProfile','resetPassword','workspaceMove','organizeDiscard','remove','undo'].includes(action)
     ||action==='register'&&accounts.user
     ||action==='guard'&&book?.prefs.verify==='pin'
     ||action==='recoveryCode'&&accounts.user&&accounts.status().recovery

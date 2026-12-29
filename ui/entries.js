@@ -1,6 +1,6 @@
 'use strict'
 function composer(){
- return `<section class="compose"><div class="chips"></div>
+ return `<section class="compose"><div id="savedOrganization" hidden></div><div class="chips"></div>
  <div id="composeEditor"></div>
  <input id="files" hidden type="file" multiple accept="${LocalFormats.accept}">
  <div class="flex">${btn('pick','添加附件','paperclip','attach')}<select id="force" aria-label="收支方向">${options([['','自动识别'],['out','支出'],['in','收入']],force)}</select>
@@ -40,7 +40,7 @@ function wireInput(){
   limitReached:()=>toast('聊天框最多 '+numberLabel(limits.chars)+' 个字符，原输入已保留。'),
   onChange:stats=>{inputMeter(stats);saveSoon()},onSettled:saveSoon
  })
- chips();intakeHint()
+ chips();intakeHint();Organizer.banner()
  $('#files').onchange=e=>{attach(e.target.files);e.target.value=''}
  box.ondragover=e=>{e.preventDefault();box.classList.add('drop')}
  box.ondragleave=()=>box.classList.remove('drop')
@@ -92,7 +92,7 @@ function categoryOptions(k,selected){
 const kindOpts=k=>options([['out','支出'],['in','收入']],k)
 async function preview(){
  const text=currentDraft()
- if(pending||!text.trim()&&!files.length)return
+ if(pending||dlg.open||confirmation.open||!text.trim()&&!files.length)return
  InputLimits.assertBatch(text,files,InputLimits.get(state.prefs))
  pending=true;chips()
  const attachments=files.slice(),provider=intakeService(),direction=force,generation=state.session.generation
@@ -158,6 +158,7 @@ async function change(action,data={},msg='已保存'){
  if(action==='limits')budgetDrafts.clear()
  if(dlg.open)dismiss()
  if(action==='add'){
+  if(data.organizedId)Organizer.reset()
   if(unit==='live')at=B.precise()
   const first=data.items[0]
   if(first&&!B.inside(first,span())){
@@ -165,7 +166,7 @@ async function change(action,data={},msg='已保存'){
    if(B.Time.crossMonth(first)){unit='custom';from=B.Time.start(first);to=B.Time.end(first)}
    else unit='month'
   }
-  if(data.batch){releaseEditor(false);files=[];draft='';force='';localOnce=false;review=null;await flush()}
+  if(data.batch&&!data.keepDraft){releaseEditor(false);files=[];draft='';force='';localOnce=false;review=null;await flush()}
  }
  render(true)
  if(result.alerts.length)dialog(action==='limits'&&data.periods?.month&&Object.keys(data.periods).length===1?'已保存 · 月预算超额':'已保存 · 预算超额','<div class="alert">'+E(result.alerts.map(budgetMessage).join('\n'))+'</div>',btn('undo','撤回本次','','outline')+modalButton('dismiss','知道了'))

@@ -1,6 +1,6 @@
 'use strict'
 // Ask once for a set of like transactions. The source and answers stay
-// local and in memory. Nothing reaches the book until the normal review.
+// local. Returning to the editor can save answers in the encrypted progress.
 const Clarify=(()=>{
  const panel=$('#clarifications'),size=5
  const titles={note:'这是什么项目？',kind:'这是收入还是支出？',amount:'每笔金额是多少？',label:'这些流水属于哪一类？'}
@@ -108,13 +108,20 @@ const Clarify=(()=>{
   dlg.querySelector('.inside').scrollTop=y
   if(!dates||!askForDates())beginSuggestions()
  }
- function action(name,id){
+ function pendingAnswer(){
+  return !!task&&(!!task.shared.trim()||task.answers.size>0)
+ }
+ async function action(name,id){
   if(name==='answerOpen'){
    if($('#reviewYear')&&+val('reviewYear')!==review.year)throw Error('请先应用年份或还原原值')
    return start()
   }
   if(!task||task.owner!==review)return
   try{
+   if((name==='answerClose'||name==='answerSkip')&&pendingAnswer()){
+    const owner=task
+    if(!await askAgain('还有回答未填入','已填写的内容还没有应用到流水，离开会丢失这组回答。',name==='answerSkip'?'放弃并跳过':'放弃并返回',true,'继续填写')||task!==owner)return
+   }
    if(name==='answerClose')return close(true)
    if(name==='answerSkip')return next()
    if(name==='answerPage')task.page+=Number(id)
@@ -135,6 +142,6 @@ const Clarify=(()=>{
   }catch(e){$('#answerError').textContent=e.message}
  }
  panel.addEventListener('input',input)
- panel.addEventListener('cancel',e=>{e.preventDefault();close(true)})
- return {start,close,action,eligible}
+ panel.addEventListener('cancel',e=>{e.preventDefault();action('answerClose')})
+ return {start,close,action,eligible,pendingAnswer}
 })()

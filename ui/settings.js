@@ -10,7 +10,7 @@ function reports(){
  const rep=currentReport(),provider=state.providers.find(p=>p.id===state.prefs.provider)
  return header+`<section class="card engine"><div class="flex"><span class="badge">${icon('sparkles')}</span>
  <div class="grow"><h3>${rep.id?(rep.auto?'定期':'手动')+'总结 · '+rep.at.replace('T',' '):'实时统计 · '+rangeLabel()}</h3>
- <div class="sub">${provider?E(provider.label)+' · 仅发送分类与时间汇总，不包含逐笔说明或原始附件':'离线统计 · 可在模型设置启用 AI 解读'}</div></div>
+ <div class="sub">${provider?'生成时使用 '+E(modelName(provider))+' · 仅发送分类与时间汇总，不包含逐笔说明或原始附件':'离线统计 · 可在模型设置启用 AI 解读'}</div></div>
  ${btn('models','模型设置','sliders-horizontal','outline')}${btn('generate',busyAI?'正在生成…':provider?'生成 AI 总结':'生成总结','sparkles','primary',busyAI?'disabled':'')}</div></section>`+Report.markup(rep)
 }
 function archive(){

@@ -1,6 +1,23 @@
 'use strict'
+let closingWindow=false
+async function dismissByUser(){
+ if(await Organizer.leave())dismiss()
+}
+async function closeWindow(){
+ if(closed||closingWindow)return
+ closingWindow=true
+ try{
+  if(!await Organizer.leave(true))return
+  await flush()
+  closed=true
+  api.window('flushed')
+ }finally{closingWindow=false}
+}
 async function click(action,id,button){
  if(['min','max','close'].includes(action))return api.window(action)
+ // Also reject queued clicks from the page behind a modal during a render.
+ if(confirmation.open)return
+ if(Organizer.protected()&&dlg.open&&(!button?.closest('dialog[open]')||review?.submitting))return
  if(moving){if(action==='cancelMove'||action==='dismiss')cancelMove();return}
  if(action==='closeDone'){$('#updateDone').hidden=true;return}
  if(action==='cancelUpdate'||action==='dismiss'&&upgradeUI)return cancelUpdate()
@@ -8,7 +25,7 @@ async function click(action,id,button){
  if(action==='hideOffer')return showUpdatePane('')
  if(action==='retryCheck')return beginUpdate(false)
  if(action==='updates')$('#updateDone').hidden=true
- if(action==='dismiss')return dismiss()
+ if(action==='dismiss')return dismissByUser()
  if(action.startsWith('answer'))return Clarify.action(action,id)
  if(action.startsWith('when'))return whenAction(action,id)
  if(action==='quick'){await send('useSaved',{name:button.dataset.name});return boot()}
@@ -55,6 +72,10 @@ async function click(action,id,button){
  if(action==='organize')return Organizer.open()
  if(action==='organizePage')return Organizer.page(id)
  if(action==='organizeRun')return Organizer.run()
+ if(action==='organizePause')return Organizer.pause()
+ if(action==='organizeContinue')return Organizer.resume()
+ if(action==='organizeResume')return Organizer.open(true)
+ if(action==='organizeDiscard')return Organizer.discard()
  if(action==='restoreModel'){localOnce=false;intakeHint();return}
  if(['examples','exampleType','copyExample','template','useLocal'].includes(action))return exampleAction(action,id)
  if(action==='changeWorkspace')return changeWorkspace()
@@ -113,7 +134,7 @@ async function click(action,id,button){
  }
  if(action==='saveAI'){
   await change('model',{provider:val('provider')},'已保存，记账分类和总结将使用同一服务')
-  localOnce=false
+  localOnce=false;intakeHint()
   return
  }
  if(action==='client'){
@@ -174,8 +195,17 @@ document.addEventListener('change',e=>{
  }
 })
 document.addEventListener('keydown',e=>{
- if(whenPickerPanel.open||$('#clarifications').open)return
+ if(Organizer.protected()){
+  const key=e.key.toLowerCase()
+  if(key==='f5'||e.ctrlKey&&['r','w'].includes(key)||e.altKey&&['arrowleft','arrowright'].includes(key)){
+   e.preventDefault()
+   if(key==='w'&&!e.repeat&&!confirmation.open)api.window('close')
+   return
+  }
+  if(e.repeat&&['escape','enter',' '].includes(key)){e.preventDefault();return}
+ }
  if(confirmation.open){if(e.repeat&&e.key==='Enter')e.preventDefault();return}
+ if(whenPickerPanel.open||$('#clarifications').open)return
  if(e.isComposing||e.repeat)return
  if(e.key==='Escape'&&!dlg.open&&!$('#updatePane').hidden){
   e.preventDefault();return upgradeUI?cancelUpdate():showUpdatePane('')
@@ -194,19 +224,16 @@ dlg.addEventListener('cancel',e=>{
  // The file picker's cancel event bubbles. Keep the guide open on picker cancel.
  if(e.target!==dlg)return
  e.preventDefault()
- if(moving)cancelMove();else if(upgradeUI)cancelUpdate();else dismiss()
+ if(moving)cancelMove();else if(upgradeUI)cancelUpdate();else dismissByUser().catch(error)
 })
 api.listen(async reason=>{
  try{
-  if(reason==='flush'){
-   if(closed)return
-   await flush();closed=true;api.window('flushed');return
-  }
+  if(reason==='flush'){await closeWindow();return}
   if(reason==='lock'){if(upgradeUI)stopProgress();finishConfirmation?.(false);dismiss();return boot()}
   if(!state||upgradeUI&&reason==='update')return
   const fresh=await send('state')
   if(!state||state.session.generation!==fresh.session.generation)return
-  state=fresh;nav();icons()
+  state=fresh;nav();icons();intakeHint();Organizer.banner()
   if(reason==='update'&&screen==='updates'&&!upgradeUI&&$('#updatePane')?.hidden)render(true)
   if(reason==='summary'){
    if(screen==='archive'&&!dlg.open)render(true)

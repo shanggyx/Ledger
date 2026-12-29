@@ -123,7 +123,10 @@ dialog .inside input{margin:0}.alert{border-radius:10px;background:#fff3e6;color
 @media(max-height:800px){aside button{padding-block:8px}aside small{padding:13px 12px 5px}.brand{height:65px}aside .new{margin-bottom:8px}.local{padding-top:10px}main{padding-top:17px}.bar{margin-bottom:9px}.hero{min-height:152px;padding-block:15px}.hero p{margin-bottom:10px}.period{margin-bottom:13px}.compose{margin-top:13px}.locked main{padding:10px}.locked header{height:44px}.sunset{height:76px}.login-fields{padding:15px 27px}.login-fields>.sub{margin-top:8px}#credentials{gap:8px;padding-top:10px}#credentials input{padding:7px 10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
-#aiHint{color:#807b74;font-size:12px;line-height:1.6;margin:7px 0 0 1px}
+#aiHint{color:#716c65;font-size:12px;line-height:1.7;margin:7px 0 0 1px}
+#aiHint strong{font-weight:600;color:#464039}
+#aiHint,#aiHint .link,.engine .sub,.ai-status [role=status],.review .reason{overflow-wrap:anywhere}
+.compose #aiHint .link{white-space:normal;max-width:100%}
 .compose #aiHint .link{color:var(--mark);font-size:12px;padding:1px 6px;margin-left:5px}
 .settings .model-note{padding:12px 0 14px;line-height:1.75;border-bottom:1px solid var(--line)}
 .settings .alert+.model-note{margin-top:4px}

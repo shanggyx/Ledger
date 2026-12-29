@@ -3,28 +3,46 @@ const reviewSize=30
 function intakeService(){
  return localOnce||state.prefs.needsModelSave?'local':state.prefs.provider||'local'
 }
+// API model ids are validated by the main process. A CLI decides its own
+// model at invocation time, so only its client name is authoritative here.
+function modelName({label,service,model}){
+ const name=label||service||'所选服务'
+ return model&&name.endsWith(' API')?name+'（'+model+'）':name
+}
 function intakeHint(){
  const el=$('#aiHint')
- if(!el)return
+ if(!el||!state)return
+ const context=Organizer.context()
+ if(context){
+  el.innerHTML=context
+  return
+ }
  const service=state.providers?.find(x=>x.id===state.prefs.provider)
  if(!service){el.textContent='分类和总结都在本机完成';return}
+ const name=E(modelName(service))
  if(state.prefs.needsModelSave){
-  el.innerHTML='分类暂用本机规则，重新保存模型选择后与总结共用服务。'+btn('models','模型设置','','link')
+  el.innerHTML='分类暂用本机规则。重新保存模型选择后可与总结共用 <strong>'+name+'</strong>。'+btn('models','模型设置','','link')
   return
  }
  if(localOnce){
-  el.innerHTML='本次只在本机分类。'+btn('restoreModel','恢复 '+E(service.label),'','link')
+  el.innerHTML='本次只在本机分类。'+btn('restoreModel','恢复 '+name,'','link')
   return
  }
- el.textContent=service.ready?'分类时向 '+service.label+' 发送去重后的项目说明和收支方向，可能计费。原文件留在本机。':
-  service.label+' 尚未配置，将在本机分类。可在设置 → 模型服务中配置。'
+ if(!service.ready){
+  el.innerHTML='<strong>'+name+'</strong> 尚未配置，本次将在本机分类。'+btn('models','模型设置','','link')
+  return
+ }
+ const cli=!service.id.endsWith('-api')
+ el.innerHTML='分类时向 <strong>'+name+'</strong> 发送去重后的项目说明和收支方向。'+
+  (cli?'模型由客户端选择，可能转发至云端并计费。':'可能计费。')+'原文件留在本机。'
 }
 function startReview(result){
  const {rows,ai}=result
- if(ai)ai.batch=0
+ if(ai){ai.batch=0;ai.name=modelName(ai)}
  const first=rows.find(r=>r.inferredDate&&r.at)
  const year=first?Number(first.at.slice(0,4))-(first.yearOffset||0):new Date().getFullYear()
- review={...result,page:0,revision:state.revision,year,choices:B.learned(state.rows)}
+ const page=Math.max(0,Math.min(result.savedPage||0,Math.ceil(rows.length/reviewSize)-1))
+ review={...result,page,revision:state.revision,year:result.savedYear||year,choices:B.learned(state.rows)}
  review.tally=Batch.tally(rows,state.rows,state.limits,state.periodLimits)
  if(ai)ai.running=!!ai.count
  drawReview()
@@ -46,11 +64,11 @@ function progressLabel(){
  const ai=review.ai
  if(!ai)return ''
  const done=numberLabel(ai.done||0),count=numberLabel(ai.count||0)
- if(ai.stopped)return '已停止 '+ai.service+' 分类 · 已处理 '+done+' / '+count+' 项，其余保留本机分类'
+ if(ai.stopped)return '已停止 '+ai.name+' 分类 · 已处理 '+done+' / '+count+' 项，其余保留本机分类'
  if(ai.error)return (ai.done?'已有 '+done+' 项返回。':'')+ai.error
  if(!ai.count)return '已有指定分类或没有可发送的说明，无需调用模型'
- if(ai.finished)return ai.service+' 已处理 '+count+' 个不同项目 · 采用 '+numberLabel(ai.used||0)+' 笔建议'
- return ai.service+' 正在分类 · '+done+' / '+count+' 个不同项目 · 第 '+(1+ai.batch)+' / '+ai.batches+' 批'
+ if(ai.finished)return ai.name+' 已处理 '+count+' 个不同项目 · 采用 '+numberLabel(ai.used||0)+' 笔建议'
+ return ai.name+' 正在分类 · '+done+' / '+count+' 个不同项目 · 第 '+(1+ai.batch)+' / '+ai.batches+' 批'
 }
 function updateProgress(){
  const ai=review.ai,bar=$('#aiStatus')
@@ -91,7 +109,7 @@ async function runSuggestions(item){
      if(!r||r.edited||r.learn||r.kind!==u.kind)continue
      if(u.label){
       r.label=u.label;ai.used++
-      explainLabel(r,'模型分类 · '+ai.service)
+      explainLabel(r,'模型分类 · '+ai.name)
       item.tally.update(r)
      }else explainLabel(r,'模型未确定，保留本机分类')
      const box=visible.get(i)
@@ -103,12 +121,14 @@ async function runSuggestions(item){
    }
    ai.batch++;ai.done=result.done;ai.finished=result.finished
    ai.running=!result.finished
+   if(!ai.running&&ai.confirmingStop)finishConfirmation?.(false)
    updateProgress();reviewTotals()
   }
  }catch(e){
   if(!ai.running||review!==item)return
   ai.running=false
-  ai.error=ai.service+' 分类中断，未返回的项目沿用本机分类。'+String(e.message||'请检查网络连接').slice(0,160)
+  if(ai.confirmingStop)finishConfirmation?.(false)
+  ai.error=ai.name+' 分类中断，未返回的项目沿用本机分类。'+String(e.message||'请检查网络连接').slice(0,160)
   updateProgress();reviewTotals()
  }
 }
@@ -170,7 +190,7 @@ function drawReview(){
  const pager=pages<=1?'':`<div class="review-pages flex">${btn('reviewPage','','chevron-left','outline','aria-label="上一页" data-id="-1" '+(!review.page?'disabled':''))}<input id="reviewPage" type="number" aria-label="跳转到页" min="1" max="${pages}" value="${review.page+1}"> / ${pages} ${btn('reviewPage','','chevron-right','outline','aria-label="下一页" data-id="1" '+(review.page+1>=pages?'disabled':''))}</div>`
  const warnings=issues.length?'<div class="alert">'+E(issues.join('\n'))+'</div>':''
  const label=subset?'未选清单 · '+numberLabel(subset.length)+' 笔':'核对流水 · '+numberLabel(rows.length)+' 笔'
- dialog(label,warnings+dateTools()+'<div class="review-head">'+status+summary+'</div>'+reviewIndices().map(reviewLine).join(''),pager+'<span id="exceed" class="grow sub danger"></span>'+btn('dismiss','取消','','outline')+modalButton('accept','确认入账'),true)
+ dialog(label,warnings+dateTools()+'<div class="review-head">'+status+summary+'</div>'+reviewIndices().map(reviewLine).join(''),pager+'<span id="exceed" class="grow sub danger"></span>'+btn('dismiss',review.saved?'暂存并返回':'取消','','outline')+modalButton('accept','确认入账'),true)
  dlg.querySelector('.inside').oninput=editReview
  if(review.organized)dlg.querySelector('.inside').onchange=checkAnswerDuplicates
  if($('#reviewPage')){
@@ -247,9 +267,21 @@ function reviewTotals(){
  accept.disabled=!!(review.ai?.running||invalid||!selected||yearChanged)
  accept.textContent=review.ai?.running?'等待分类…':'确认入账 '+numberLabel(selected)+' 笔'
 }
+async function confirmStop(item,title,detail,accept){
+ if(!item.ai?.running||item.ai.confirmingStop||confirmation.open)return false
+ item.ai.confirmingStop=true
+ try{
+  const ok=await askAgain(title,detail,accept,true,'继续分类')
+  return ok&&item===review&&item.ai.running
+ }finally{item.ai.confirmingStop=false}
+}
 async function reviewAction(action,id){
  if(!review)return
- if(action==='stopSuggest'){stopSuggestions(review);updateProgress();reviewTotals();return}
+ if(action==='stopSuggest'){
+  const item=review
+  if(!await confirmStop(item,'停止本次分类？','将保留已返回的建议，其余项目使用本机分类。已发送的请求可能计费。','停止分类'))return
+  stopSuggestions(item);updateProgress();reviewTotals();return
+ }
  if(action==='retrySuggest')return runSuggestions(review)
  if(action==='accept'){
   if($('[data-do=accept]').disabled)return
@@ -261,9 +293,19 @@ async function reviewAction(action,id){
    items.push({at,second,timing,kind,note,amount,label,learn,source})
   }
   const item=review
-  await flush()
-  if(review!==item)return
-  return change('add',{items,batch:true},'已入账 '+items.length+' 笔')
+  if(item.submitting)return
+  const partial=!!item.saved&&item.rows.length!==items.length
+  if(partial){
+   const skipped=numberLabel(item.rows.length-items.length)
+   const confirmed=await askAgain('只入账选中的 '+numberLabel(items.length)+' 笔？','还有 '+skipped+' 笔未选。入账后将清除这份整理进度，未选流水和相关修改不会保留。','仅入账已选项',true,'继续核对')
+   if(!confirmed||item!==review)return
+  }
+  item.submitting=true
+  try{
+   await flush()
+   if(review!==item)return
+   return await change('add',{items,batch:true,organizedId:item.saved?.id,confirmedSubset:partial,keepDraft:item.keepDraft},'已入账 '+items.length+' 笔')
+  }finally{item.submitting=false}
  }
  if(action!=='yearApply'&&$('#reviewYear')&&+val('reviewYear')!==review.year)throw Error('请先应用年份或还原原值')
  if(action==='reviewPage')review.page+=Number(id)

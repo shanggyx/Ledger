@@ -1,4 +1,23 @@
-#organizer{font-size:14px;line-height:1.7}
+#organizer{font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+#organizer .org-local,#organizer .org-service,#orgStatus,#savedOrganization{display:flex;align-items:center;gap:9px}
+#organizer .org-local{font-size:12px;line-height:1.55;color:#706e68}
+#organizer .org-local svg,#organizer .org-service svg{flex:none;width:16px;height:16px}
+#organizer .org-service{color:#483a32;font-size:15px}
+#organizer .org-service svg{color:var(--orange);width:19px;height:19px}
+#orgStatus{font-variant-numeric:tabular-nums}
+#orgStatus b{color:var(--mark)}
+#organizer progress{appearance:none;border:none;background:#efeeea;border-radius:8px;overflow:hidden;margin-top:-5px}
+#organizer progress::-webkit-progress-bar{background:#efeeea}
+#organizer progress::-webkit-progress-value{background:var(--orange);border-radius:8px}
+#savedOrganization[hidden]{display:none}
+#savedOrganization{background:#fff6ee;border:1px solid #f4dfca;border-radius:11px;flex-wrap:wrap;padding:11px 14px;gap:12px;margin:1px 0 12px;color:#4d3d35;font-size:13px;font-variant-numeric:tabular-nums}
+#savedOrganization .grow{flex:1 1 280px;overflow-wrap:anywhere}
+#savedOrganization .sub{margin-top:4px;font-size:12px}
+#savedOrganization b{margin-right:10px}
+#savedOrganization .badge{color:var(--mark);background:#fce8d6}
+#savedOrganization .outline{color:var(--mark);background:#fff;border-color:#f1cfb8;font-weight:600}
+#savedOrganization .outline:hover{background:#fffaf5}
+#savedOrganization button svg{width:15px;height:15px}
 #organizer .sub,#organizer .alert{font-size:13px;overflow-wrap:anywhere}
 #organizer .alert{max-height:130px;overflow:auto}
 #organizer .org-toolbar{margin-bottom:-6px;gap:8px;font-size:13px}

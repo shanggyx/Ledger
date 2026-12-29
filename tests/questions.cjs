@@ -32,7 +32,7 @@ module.exports=async({win,wc,dir,run,state,version})=>{
   date:when+s.slice(0,2),kind:i===5||i===6?'unknown':'out',label:''}))
  fake.push({line:9,note:'公交',amount:'2',date:'',kind:'out',label:''})
  let calls=0,added=0,job,book=L.blank()
- Object.assign(state,{revision:0,providers:[{id:'gpt-api',label:'GPT API',ready:true}]})
+ Object.assign(state,{revision:0,providers:[{id:'gpt-api',label:'GPT API',model:'gpt-4.1-mini',ready:true}]})
  state.prefs.provider='gpt-api'
  ipcMain.removeHandler('ledger')
  ipcMain.handle('ledger',async(e,action,p)=>{
@@ -80,6 +80,13 @@ module.exports=async({win,wc,dir,run,state,version})=>{
  await set('#gap-all','-2');await press('answerApply')
  a.ok(await run("$('#answerError').textContent.includes('金额')&&review.rows[0].amount===''"))
  await set('#gap-all','4')
+ await run("$('#clarifications').dispatchEvent(new Event('cancel',{cancelable:true}))")
+ a.ok(await run("confirmation.open&&document.activeElement.id==='keep'"))
+ await click('#keep')
+ await press('answerSkip')
+ a.ok(await run("confirmation.open&&$('#clarifications').open"))
+ await click('#keep')
+ a.equal(await run("val('gap-all')"),'4')
  await shot('questions')
  await click('[data-do=answerMode][data-id=individual]')
  a.equal(await run("val('gap-2')"),'4')
