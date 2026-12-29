@@ -1,0 +1,59 @@
+'use strict'
+// Append a release at the top. Older reports ship with every installation.
+const releases=[
+ {version:'0.1.6',date:'2026-12-29',title:'GitHub 在线更新与应用内进度',
+  features:[
+   '从 GitHub Releases 检查和下载新版，无需登录 GitHub。可在设置中关闭自动检查，仍可随时手动检查。',
+   '在本页确认版本、下载大小和包类型。下载、校验和增量安装都有进度与用时，安装前可以取消。'
+  ],
+  fixes:[
+   '移除独立更新窗口。增量安装完成后才重启拾账，缩短主窗口关闭的时间。',
+   '断网、下载不完整或校验失败时显示具体原因。检查失败不会显示为已是最新版本。'
+  ]},
+ {version:'0.1.5',date:'2026-12-29',title:'更新进度与自动重启',
+  features:[
+   '检查更新、验证文件、安装和重启都会显示进度、当前步骤和已用时间。准备阶段可以取消，安装期间可以最小化。',
+   '安装完成后自动打开新版拾账。若启动失败，可单独重试打开，无需重复安装。'
+  ],
+  fixes:[
+   '改用独立的更新程序接续安装，主窗口关闭后仍能查看进度。只有确认新版窗口可见、首页或登录页就绪才会提示完成。',
+   '并行校验运行时文件，移除重启时的固定等待。保留版本、签名、程序文件和安装包完整性检查。'
+  ]},
+ {version:'0.1.4',date:'2026-12-29',title:'实时收支、输入限制与操作确认',
+  features:[
+   '实时概览、明细和报告显示最近 5 分钟的流水。起止时间精确到秒，跨日时标明日期。趋势图可按分钟查看。',
+   '在记账框下方查看用量。点击用量或打开「设置 → 输入限制」，可以按账户调整文字、文件和解压上限。',
+   '密码框右侧的眼睛可单独显示或隐藏内容。切换到其他窗口时自动隐藏。',
+   '退出登录、清除快捷登录、移除或替换密钥、重设验证凭据前，先说明影响并再次确认。',
+   '更新日志保留历次版本报告，支持离线查看。'
+  ],
+  fixes:[
+   '聊天框粘贴超长文本时保留原输入。文件与链接合并计数，下载时也检查实际总大小。',
+   '打开历史报告时保留原始起止时间。实时刷新不会打断记账框的中文输入。'
+  ]},
+ {version:'0.1.3',date:'2026-12-29',title:'统一密码长度要求',
+  features:['新建账户、修改密码和使用恢复码重设密码时，最低长度统一为 8 位。继续使用原有账户即可。'],
+  fixes:['让输入提示、强度检测与账户验证使用相同的最低长度，避免合格的 8 位密码被拒绝。']},
+ {version:'0.1.2',date:'2026-12-29',title:'增量安装后自动重启',
+  features:['独立的重启程序会在安装结束后重新打开拾账，兼容的运行时和依赖可连续复用。'],
+  fixes:['修复更新完成后重启不稳定的问题，保留原有配置和工作区。']},
+ {version:'0.1.1',date:'2026-12-29',title:'报告恢复与模型路径',
+  features:['可手动指定本机模型客户端的命令行程序。月报会单独标出未来日期。'],
+  fixes:['撤回账本变更时恢复原有报告，未来日期不计入漏记天数。','修正 Windows 下读取 PDF 文字资源的路径。']},
+ {version:'0.1.0',date:'2026-12-29',title:'拾账首次预览',
+  features:['本机账户与独立加密账本。支持文字、账单附件和公开链接，入账前核对金额、分类和疑似重复记录。',
+   '按时间查看收支，为分类设置月预算，超额后每次继续提醒。支持金额验证、分类修正记忆与连续撤回。',
+   '按需或定期生成支出、收入和差额报告。支持模型总结、图表筛选与 HTML、CSV 导出。'],
+  fixes:[]}
+]
+function updates(){
+ const last=state.updateStatus
+ const receipt=last?.status==='ready'?' · 已完成更新并打开新版':last?.status==='failed'?' · 上次安装未完成，请重新检查':last?.status==='reopen-failed'?' · 上次更新未确认窗口就绪':''
+ const channel='GitHub Releases'
+ const status=state.latest?'发现 v'+E(state.latest.version)+' · '+(state.latest.delta?'增量更新':'完整安装包')+' · '+downloadSize(state.latest.bytes)+' · '+channel:'当前版本 v'+E(state.version)+' · '+channel+(state.checked?' · 已是最新版本':'')+receipt
+ const actions=btn('check','检查更新','refresh-cw','primary')+btn('nav','设置','settings-2','outline','data-id="settings"')
+ return heading('更新日志',actions)+'<div id="updateStatus" class="flex sub"><span class="grow">'+status+'</span>'+(state.latest?btn('install','查看更新','download','outline'):'')+'</div><section id="updatePane" class="card upgrade-box" aria-label="在线更新" hidden></section><div class="timeline">'+releases.map(r=>`<section class="release card">
+  <div class="flex"><span class="version">v${E(r.version)}</span>${r.version===state.version?'<span class="latest">当前版本</span>':''}<span class="grow"></span><time class="sub">${E(r.date)}</time></div>
+  <h2>${E(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].filter(([key])=>r[key].length).map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+E(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
+}
+if(typeof module!=='undefined')module.exports=releases

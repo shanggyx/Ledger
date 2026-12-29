@@ -1,0 +1,22 @@
+'use strict'
+const {contextBridge,ipcRenderer,webUtils}=require('electron')
+let generation=0
+contextBridge.exposeInMainWorld('desktop',{
+ async send(action,arg={}){
+  const r=await ipcRenderer.invoke('ledger',action,arg,generation)
+  if(r.error)throw Error(r.error)
+  if(r.generation!==undefined)generation=r.generation
+  return r.value
+ },
+ async import(input,files,force){
+  const paths=Array.from(files,f=>webUtils.getPathForFile(f))
+  const r=await ipcRenderer.invoke('ledger','import',{input,files:paths,force},generation)
+  if(r.error)throw Error(r.error)
+  return r.value
+ },
+ ready(){ipcRenderer.send('page-ready',{title:document.title,login:!!document.querySelector('#credentials'),ready:!!document.querySelector('.hero'),error:!!document.querySelector('.fatal')})},
+ cancelUpdate(){ipcRenderer.send('cancel-update')},
+ updateProgress(fn){ipcRenderer.on('update-progress',(_,info)=>fn(info))},
+ window(action){if(action==='flushed')ipcRenderer.send('flushed');else ipcRenderer.send('window',action)},
+ listen(fn){ipcRenderer.on('change',(_,reason)=>fn(reason))}
+})

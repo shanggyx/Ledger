@@ -1,0 +1,26 @@
+{
+  "name": "shizhang-ledger",
+  "productName": "Ledger",
+  "version": "0.1.6",
+  "private": true,
+  "repository": "github:shanggyx/Ledger",
+  "homepage": "https://github.com/shanggyx/Ledger",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --require ./tests/setup.cjs --test tests/*.test.cjs",
+    "build": "node build.cjs"
+  },
+  "devDependencies": {
+    "electron": "44.0.0",
+    "lucide": "0.468.0",
+    "png-to-ico": "3.0.1",
+    "resedit": "3.1.1"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "pdfjs-dist": "^5.4.624",
+    "word-extractor": "^1.0.4"
+  },
+  "description": "拾账 · 本地收支账本"
+}

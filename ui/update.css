@@ -1,0 +1,26 @@
+.upgrade-box{padding:20px 22px;margin:0 0 20px;box-shadow:0 3px 14px #39240005}
+#updateStatus[hidden],#updatePane[hidden],.upgrade-box button[hidden]{display:none}
+.upgrade-box .badge.warn{background:#fff2e6;color:#b45016}
+.upgrade-box .upgrade-note{margin:14px 0 0;font-size:13px;line-height:1.75;color:var(--muted)}
+.upgrade-box .grow{min-width:0;overflow-wrap:anywhere}
+.upgrade-box [data-do=cancelUpdate]{min-height:28px;padding:4px 13px;font-size:12px}
+.upgrade-box [data-do=cancelUpdate]:disabled{opacity:.55}
+.upgrade-box .badge,#updateDone .badge{background:var(--pale);color:var(--mark);width:40px;height:40px}
+.upgrade-box .flex{gap:13px}
+.upgrade-box h3{font-weight:600;font-size:15px}
+.upgrade-box .sub{font-size:12px;line-height:1.65}
+#updatePercent{font-variant-numeric:tabular-nums;font-size:17px;color:var(--mark)}
+#elapsed{font-variant-numeric:tabular-nums}
+#updateProgress,.load-track{margin:19px 0 9px;display:block;width:100%;height:8px;appearance:none;border:0;background:#f1efec;border-radius:6px;overflow:hidden}
+#updateProgress::-webkit-progress-bar{background:#f1efec}
+#updateProgress::-webkit-progress-value{background:var(--orange);border-radius:6px}
+#updateDone{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#fff;display:flex;align-items:center;border:1px solid var(--line);gap:14px;padding:14px 18px;border-radius:15px;box-shadow:0 6px 24px #3227111c;z-index:20}
+#updateDone .badge{color:#228263;background:#e6f5ed}
+#updateDone .sub{font-size:12px}
+#updateDone[hidden],#startup{display:none}
+.starting #startup{display:block;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:310px;text-align:center}
+#startup img{height:50px;width:50px}
+#startup h2{margin:9px 0;font-size:19px}
+.load-track i{height:100%;width:40%;border-radius:6px;display:block;background:var(--orange);animation:bootProgress 1.2s infinite alternate ease-in-out}
+@keyframes bootProgress{to{transform:translateX(150%)}}
+@media (prefers-reduced-motion:reduce){.load-track i{animation:none}}
