@@ -25,10 +25,10 @@ function startReview(result){
  const first=rows.find(r=>r.inferredDate&&r.at)
  const year=first?Number(first.at.slice(0,4))-(first.yearOffset||0):new Date().getFullYear()
  review={...result,page:0,revision:state.revision,year,choices:B.learned(state.rows)}
- review.tally=Batch.tally(rows,state.rows,state.limits)
+ review.tally=Batch.tally(rows,state.rows,state.limits,state.periodLimits)
  if(ai)ai.running=!!ai.count
  drawReview()
- if(!askForDates())beginSuggestions()
+ if(!Clarify.start()&&!askForDates())beginSuggestions()
 }
 function beginSuggestions(){
  if(review?.ai?.running&&!review.ai.started){
@@ -67,7 +67,8 @@ function updateProgress(){
 const localReason=/^(?:未识别分类|有多个可能分类|关键词匹配|模型分类|模型未确定|使用原始分类|沿用你的修正|手动分类)/
 function reviewHint(r){
  const when=r.missingDay?['待选日期',r.clock||r.slotReason].filter(Boolean).join(' · '):r.timing?.basis
- return [r.source,when,...r.why].filter(Boolean).join(' · ')
+ const gaps=Gaps.pending(r)?'待补'+r.gaps.map(k=>Gaps.names[k]).join('、'):''
+ return [r.source,when,gaps,...r.why].filter(Boolean).join(' · ')
 }
 function explainLabel(r,reason){
  r.why=r.why.filter(w=>!localReason.test(w))
@@ -116,7 +117,7 @@ function dateTools(){
  let inferred=0,periodCount=0,earliest='9999',latest=''
  for(const r of review.rows){
   if(r.inferredDate)inferred++
-  if(r.missingDay&&(!r.blocked||r.dateOnlyError))missing++
+  if(r.missingDay&&!Gaps.pending(r)&&(!r.blocked||r.dateOnlyError))missing++
   if(r.at&&r.timing?.slot==='day'&&!r.blocked)onlyDay++
   if(B.Time.crossMonth(r))cross++
   if(r.period&&r.groupDate&&r.at){
@@ -139,15 +140,21 @@ function reviewIndices(){
  if(review.subset)return review.subset.slice(start,start+reviewSize)
  return Array.from({length:Math.min(reviewSize,review.rows.length-start)},(_,i)=>start+i)
 }
+function reviewSelect(r,key){
+ const pending=r.gaps?.includes(key)
+ const chosen=pending?'':r[key]
+ return (pending?'<option value="" selected disabled>待选'+Gaps.names[key]+'</option>':'')+
+  (key==='kind'?kindOpts(chosen):categoryOptions(r.kind,chosen))
+}
 function reviewLine(i){
  const r=review.rows[i]
  return `<div class="review ${r.selected?'':'skip'}" data-index="${i}">
- <div class="reviewfields"><input type="checkbox" data-key="selected" aria-label="计入" ${r.selected?'checked':''}>
+ <div class="reviewfields"><input type="checkbox" data-key="selected" aria-label="计入" ${Gaps.pending(r)?'disabled':''} ${r.selected?'checked':''}>
  ${reviewTime(r,i)}
- <select data-key="kind" aria-label="收支">${kindOpts(r.kind)}</select>
+ <select data-key="kind" aria-label="收支" class="${r.gaps?.includes('kind')?'answer-needed':''}">${reviewSelect(r,'kind')}</select>
  <input data-key="note" value="${E(r.note)}" maxlength="180" aria-label="说明" placeholder="说明">
  <input data-key="amount" inputmode="decimal" value="${E(r.amount)}" aria-label="金额" placeholder="金额 ≥ 0">
- <select data-key="label" aria-label="分类">${categoryOptions(r.kind,r.label)}</select></div>
+ <select data-key="label" aria-label="分类" class="${r.gaps?.includes('label')?'answer-needed':''}" ${r.gaps?.includes('kind')?'disabled':''}>${reviewSelect(r,'label')}</select></div>
  <div class="hint sub"><span class="grow reason" title="${E(r.source)}">${E(reviewHint(r))}</span>
  ${!B.Time.rough(r)&&r.at?btn('whenRow','改为大致时间','','link','data-id="'+i+'"'):''}
  <label class="check"><input type="checkbox" data-key="learn" ${r.learn?'checked':''}>记住分类</label></div></div>`
@@ -157,18 +164,33 @@ function drawReview(){
  const pages=Math.max(1,Math.ceil((subset||rows).length/reviewSize))
  review.page=Math.max(0,Math.min(pages-1,review.page))
  const status=ai?`<div class="ai-status" id="aiStatus"><span role="status" class="grow"></span><progress aria-label="模型分类进度" hidden></progress>${btn('stopSuggest','停止，保留已有结果','','link')}${btn('retrySuggest','继续重试','','link')}</div>`:''
- const summary=`<div class="review-summary flex"><span id="totals" class="grow"></span>${btn('unchecked',subset?'返回全部':'查看未选','','link')}${btn('all',subset?'选中这些':'全选','','link')}${btn('none',subset?'取消这些':'全不选','','link')}</div>`
+ review.needed=review.organized?rows.reduce((n,r)=>n+Number(Clarify.eligible(r)),0):0
+ const fillButton=review.organized?btn('answerOpen','补充信息','','link','title="未补全的记录不会入账。点击按组继续填写，或在下面逐笔修改"'):''
+ const summary=`<div class="review-summary flex"><span id="totals" class="grow"></span>${fillButton}${btn('unchecked',subset?'返回全部':'查看未选','','link')}${btn('all',subset?'选中这些':'全选','','link')}${btn('none',subset?'取消这些':'全不选','','link')}</div>`
  const pager=pages<=1?'':`<div class="review-pages flex">${btn('reviewPage','','chevron-left','outline','aria-label="上一页" data-id="-1" '+(!review.page?'disabled':''))}<input id="reviewPage" type="number" aria-label="跳转到页" min="1" max="${pages}" value="${review.page+1}"> / ${pages} ${btn('reviewPage','','chevron-right','outline','aria-label="下一页" data-id="1" '+(review.page+1>=pages?'disabled':''))}</div>`
  const warnings=issues.length?'<div class="alert">'+E(issues.join('\n'))+'</div>':''
  const label=subset?'未选清单 · '+numberLabel(subset.length)+' 笔':'核对流水 · '+numberLabel(rows.length)+' 笔'
  dialog(label,warnings+dateTools()+'<div class="review-head">'+status+summary+'</div>'+reviewIndices().map(reviewLine).join(''),pager+'<span id="exceed" class="grow sub danger"></span>'+btn('dismiss','取消','','outline')+modalButton('accept','确认入账'),true)
- $('.inside').oninput=editReview
+ dlg.querySelector('.inside').oninput=editReview
+ if(review.organized)dlg.querySelector('.inside').onchange=checkAnswerDuplicates
  if($('#reviewPage')){
   const jump=()=>{review.page=Number.parseInt(val('reviewPage'),10)-1||0;drawReview()}
   $('#reviewPage').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();jump()}}
   $('#reviewPage').onchange=jump
  }
  updateProgress();reviewTotals()
+}
+function checkAnswerDuplicates(e){
+ if(!['amount','kind','note','label'].includes(e.target.dataset.key))return
+ Batch.mark(review.rows,state.rows)
+ for(const box of $$('.review')){
+  const r=review.rows[box.dataset.index]
+  box.querySelector('[data-key=selected]').checked=r.selected
+  box.querySelector('.reason').textContent=reviewHint(r)
+  box.classList.toggle('skip',!r.selected)
+ }
+ review.tally=Batch.tally(review.rows,state.rows,state.limits,state.periodLimits)
+ reviewTotals()
 }
 function editReview(e){
  const key=e.target.dataset.key
@@ -177,6 +199,7 @@ function editReview(e){
   return
  }
  const box=e.target.closest('.review'),r=review.rows[box.dataset.index]
+ const needed=Clarify.eligible(r)
  r[key]=e.target.type==='checkbox'?e.target.checked:e.target.value
  if(key==='selected')r.touched=true
  if(key==='at'){
@@ -193,17 +216,33 @@ function editReview(e){
   r.label=suggestion.label;explainLabel(r,suggestion.why)
   box.querySelector('[data-key=label]').innerHTML=categoryOptions(r.kind,r.label)
  }
+ if(r.gaps&&Object.hasOwn(Gaps.names,key)){
+  Gaps.refresh(r,key,review.choices)
+  review.needed+=Number(Clarify.eligible(r))-Number(needed)
+  const select=box.querySelector('[data-key=selected]'),label=box.querySelector('[data-key=label]')
+  select.checked=r.selected
+  select.disabled=Gaps.pending(r)
+  label.disabled=r.gaps.includes('kind')
+  label.innerHTML=reviewSelect(r,'label')
+  label.classList.toggle('answer-needed',r.gaps.includes('label'))
+  box.querySelector('[data-key=kind]').classList.toggle('answer-needed',r.gaps.includes('kind'))
+ }
  box.querySelector('.reason').textContent=reviewHint(r)
  box.classList.toggle('skip',!r.selected)
  review.tally.update(r);reviewTotals()
 }
 function reviewTotals(){
- const {invalid,selected,expense,income,warnings}=review.tally.read()
+ const {invalid,selected,expense,income,warnings,overCount}=review.tally.read()
  const skipped=review.rows.length-selected
+ const fill=$('[data-do=answerOpen]')
+ if(fill){
+  fill.hidden=!review.needed
+  fill.textContent='补充信息 · '+numberLabel(review.needed)+' 笔未计入'
+ }
  const yearChanged=$('#reviewYear')&&Number(val('reviewYear'))!==review.year
  $('#totals').textContent='已选 '+numberLabel(selected)+' 笔 · 未选 '+numberLabel(skipped)+' 笔　支出 '+B.money(expense)+'　收入 '+B.money(income)
  $('[data-do=unchecked]').disabled=!review.subset&&!skipped
- $('#exceed').textContent=yearChanged?'请先应用年份':invalid?invalid+' 笔信息不完整，请检查时间、说明和非负金额':warnings.join('　')
+ $('#exceed').textContent=yearChanged?'请先应用年份':invalid?invalid+' 笔信息不完整，请检查时间、说明和非负金额':warnings.map(budgetMessage).join('　')+(overCount>warnings.length?'　共 '+numberLabel(overCount)+' 项超额':'')
  const accept=$('[data-do=accept]')
  accept.disabled=!!(review.ai?.running||invalid||!selected||yearChanged)
  accept.textContent=review.ai?.running?'等待分类…':'确认入账 '+numberLabel(selected)+' 笔'
@@ -217,6 +256,7 @@ async function reviewAction(action,id){
   if(review.revision!==state.revision)throw Error('账本已经改变，请重新核对')
   const items=[]
   for(const r of review.rows)if(r.selected){
+   if(Gaps.pending(r))throw Error('请补全选中的流水，或取消勾选')
    const {at,second,timing,kind,note,amount,label,learn,source}=r
    items.push({at,second,timing,kind,note,amount,label,learn,source})
   }
@@ -236,7 +276,7 @@ async function reviewAction(action,id){
   review.page=0
  }
  if(action==='all'||action==='none'){
-  const select=r=>{r.selected=action==='all';r.touched=true}
+  const select=r=>{if(Gaps.pending(r)||review.organized&&!r.at&&action==='all')return;r.selected=action==='all';r.touched=true}
   if(review.subset)for(const i of review.subset)select(review.rows[i])
   else review.rows.forEach(select)
  }
@@ -245,6 +285,6 @@ async function reviewAction(action,id){
   Batch.year(review.rows,year,state.rows)
   review.year=year
  }
- if(['yearApply','all','none'].includes(action))review.tally=Batch.tally(review.rows,state.rows,state.limits)
+ if(['yearApply','all','none'].includes(action))review.tally=Batch.tally(review.rows,state.rows,state.limits,state.periodLimits)
  drawReview()
 }

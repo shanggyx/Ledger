@@ -113,9 +113,17 @@ const Book=(()=>{
   for(const r of rows){const k=fn(r);m.set(k,(m.get(k)??0)+r.amount)}
   return [...m].sort((a,b)=>b[1]-a[1])
  }
- function budgetUsage(rows,month){
+ const budgetUnits=Object.freeze({day:'日',week:'周',month:'月',year:'年'})
+ // Keep pre-existing month limits in their original field, even for a book
+ // that has never been opened with the other three calendar limits.
+ function budgetLimits(book,unit){
+  if(!Object.hasOwn(budgetUnits,unit))throw Error('未知预算周期')
+  return (unit==='month'?book.limits:book.periodLimits?.[unit])||{}
+ }
+ function budgetUsage(rows,window){
+  const span=typeof window==='string'?period('month',window+'-01T12:00'):window
   const amounts=new Map()
-  for(const r of rows)if(r.kind==='out'&&r.at.startsWith(month)&&!Time.crossMonth(r)){
+  for(const r of rows)if(r.kind==='out'&&inside(r,span)){
    amounts.set(r.label,(amounts.get(r.label)||0)+r.amount)
   }
   for(const {label,group,kind} of categories)if(kind==='out'&&amounts.has(label)){
@@ -127,27 +135,77 @@ const Book=(()=>{
   const amounts=budgetUsage(rows,month)
   return Object.entries(limits).map(([label,limit])=>({label,limit,used:amounts.get(label)||0,month}))
  }
- function warnings(rows,limits,changed){
-  const names=Object.keys(limits)
-  if(!names.length)return []
-  const months=new Map()
-  for(const r of changed)if(r.kind==='out'&&!Time.crossMonth(r)){
-   const month=r.at.slice(0,7)
-   if(!months.has(month))months.set(month,new Map())
-   const m=months.get(month)
-   for(const label of [r.label,cat(r.label).group])if(Object.hasOwn(limits,label))m.set(label,0)
+ function currentOver(book,now=stamp(),units=Object.keys(budgetUnits)){
+  const result=[]
+  for(const unit of units){
+   const limits=budgetLimits(book,unit)
+   if(!Object.keys(limits).length)continue
+   const amounts=budgetUsage(book.rows,period(unit,now))
+   for(const [label,limit] of Object.entries(limits)){
+    const used=amounts.get(label)||0
+    if(used>limit)result.push({unit,label,limit,used})
+   }
   }
-  for(const r of rows)if(r.kind==='out'&&!Time.crossMonth(r)){
-   const m=months.get(r.at.slice(0,7))
-   if(!m?.size)continue
-   const group=cat(r.label).group
-   if(m.has(r.label))m.set(r.label,m.get(r.label)+r.amount)
-   if(group!==r.label&&m.has(group))m.set(group,m.get(group)+r.amount)
+  return result
+ }
+ // During review, changing one selected row updates only its own category,
+ // parent and periods. Posted entries use the same keys, even for past years.
+ function budgetTracker(limits={},periodLimits={}){
+  const plans=Object.keys(budgetUnits).map(unit=>[unit,budgetLimits({limits,periodLimits},unit)]).filter(([,caps])=>Object.keys(caps).length)
+  const buckets=new Map(),over=new Map(),weeks=new Map()
+  function windowKey(unit,day,end){
+   if(unit==='day')return day===end?'日预算 '+day:''
+   if(unit==='week'){
+    let range=weeks.get(day)
+    if(!range){
+     range=period('week',day+'T12:00').map(t=>t.slice(0,10))
+     weeks.set(day,range)
+    }
+    return end<=range[1]?'周预算 '+range[0]+' 至 '+range[1]:''
+   }
+   if(unit==='year')return day.slice(0,4)===end.slice(0,4)?'年预算 '+day.slice(0,4):''
+   const month=day.slice(0,7)
+   return end.startsWith(month)?(plans.length===1?'':'月预算 ')+month:''
   }
-  const over=[]
-  for(const [month,m] of months)for(const label of names)if(m.get(label)>limits[label])
-   over.push(month+' · '+label+' 超出 '+money(m.get(label)-limits[label]))
-  return over
+  function spend(name,cap,amount,count,onlyTracked){
+   let bucket=buckets.get(name)
+   if(!bucket){
+    if(onlyTracked)return
+    buckets.set(name,bucket={used:0,changed:0})
+   }
+   bucket.used+=amount
+   bucket.changed+=count
+   if(bucket.changed>0&&bucket.used>cap)over.set(name,bucket.used-cap)
+   else over.delete(name)
+  }
+  function add(r,amount,count,onlyTracked=false){
+   if(!plans.length||r.kind!=='out'||r.amount===0)return
+   const group=cat(r.label)?.group,day=Time.start(r),end=Time.end(r)
+   for(const [unit,caps] of plans){
+    const child=Object.hasOwn(caps,r.label),parent=group&&group!==r.label&&Object.hasOwn(caps,group)
+    if(!child&&!parent)continue
+    const key=windowKey(unit,day,end)
+    if(!key)continue
+    if(child)spend(key+' · '+r.label,caps[r.label],amount,count,onlyTracked)
+    if(parent)spend(key+' · '+group,caps[group],amount,count,onlyTracked)
+   }
+  }
+  function alerts(max=Infinity){
+   const result=[]
+   for(const [key,surplus] of over){
+    result.push(key+' 超出 '+money(surplus))
+    if(result.length>=max)break
+   }
+   return result
+  }
+  return {active:!!plans.length,add,alerts,get count(){return over.size}}
+ }
+ function warnings(rows,limits,changed,periodLimits){
+  const tracker=budgetTracker(limits,periodLimits)
+  if(!tracker.active)return []
+  for(const r of changed)tracker.add(r,0,1)
+  for(const r of rows)tracker.add(r,r.amount,0,true)
+  return tracker.alerts()
  }
  function report(rows,span,mode,now=stamp()){
   range(span)
@@ -193,6 +251,6 @@ const Book=(()=>{
   if(!['day','week','month'].includes(freq))return null
   return period(freq,shift(now,freq,-1))
  }
- return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgetUsage,budgets,warnings,report,autoSpan}
+ return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgetUnits,budgetLimits,currentOver,budgetTracker,budgetUsage,budgets,warnings,report,autoSpan}
 })()
 if(typeof module!=='undefined')module.exports=Book

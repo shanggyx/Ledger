@@ -31,3 +31,18 @@ test('所有帮助示例仅用本机规则入账与总结，三种可复制文�
  }
  assert.throws(()=>template('other'));assert.throws(()=>example('constructor'))
 })
+
+test('导入说明和两个文件选择器共用格式清单，模板均可回读',()=>{
+ const supported=['xlsx','csv','tsv','docx','doc','txt','md','log','html','htm','pdf','json','zip']
+ assert.deepEqual(S.accept.split(',').sort(),supported.map(ext=>'.'+ext).sort())
+ for(const ext of supported){
+  assert.doesNotThrow(()=>S.checkFile('账单.2026.'+ext.toUpperCase()))
+ }
+ for(const spec of Object.values(S.types)){
+  for(const ext of spec.extensions)assert.ok(supported.includes(ext))
+ }
+ assert.throws(()=>S.checkFile('账单.xls'),/XLSX/)
+ assert.throws(()=>S.checkFile('扫描.JPEG'),/识别为文字/)
+ assert.throws(()=>S.checkFile('明细.xlsx.exe'),/暂不支持/)
+ assert.throws(()=>S.checkFile('无扩展名'),/暂不支持/)
+})

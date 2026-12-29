@@ -9,6 +9,7 @@ async function click(action,id,button){
  if(action==='retryCheck')return beginUpdate(false)
  if(action==='updates')$('#updateDone').hidden=true
  if(action==='dismiss')return dismiss()
+ if(action.startsWith('answer'))return Clarify.action(action,id)
  if(action.startsWith('when'))return whenAction(action,id)
  if(action==='quick'){await send('useSaved',{name:button.dataset.name});return boot()}
  if(action==='recover'||action==='login'){authMode=action==='recover'?'resetPassword':'login';return login()}
@@ -18,7 +19,9 @@ async function click(action,id,button){
  }
  if(action==='back'||action==='forward')return move(action)
  if(action==='nav')return go(id)
- if(['reports','archive','updates','budget'].includes(action))return go(action)
+ if(action==='budgetPeriod')return switchBudget(id)
+ if(action==='budget')return go('budget',id)
+ if(['reports','archive','updates'].includes(action))return go(action)
  if(action==='schedule'||action==='models'||action==='security'){
   if(dlg.open)dismiss()
   return go('settings',action==='models'?'ai':action==='security'?'security':'general')
@@ -26,7 +29,10 @@ async function click(action,id,button){
  if(action==='tab'||action==='list')return go('home',id||'list')
  if(action==='roughList'){go('home','list');partialOnly=true;renderList();return}
  if(action==='roughClear'){partialOnly=false;page=0;renderList();return}
- if(action==='new'||action==='import')return focusEntry(action==='import')
+ if(action==='new')return focusEntry()
+ if(action==='import')return openImport()
+ if(action==='importType')return importType(id)
+ if(action==='chooseFiles')return $('#importFiles').click()
  if(action==='pick')return $('#files').click()
  if(action==='detach'){files.splice(+id,1);return chips()}
  if(action==='search'||action==='filterGroup'){
@@ -46,6 +52,9 @@ async function click(action,id,button){
  }
  if(action==='page'){page+=Number(id);renderList();main.scrollTop=0;return}
  if(action==='preview')return preview()
+ if(action==='organize')return Organizer.open()
+ if(action==='organizePage')return Organizer.page(id)
+ if(action==='organizeRun')return Organizer.run()
  if(action==='restoreModel'){localOnce=false;intakeHint();return}
  if(['examples','exampleType','copyExample','template','useLocal'].includes(action))return exampleAction(action,id)
  if(action==='changeWorkspace')return changeWorkspace()
@@ -68,7 +77,8 @@ async function click(action,id,button){
  if(action==='confirmDelete')return change('remove',{confirmed:true,id:selectedId,proof:val('proof')},'已删除')
  if(action==='undo')return undo()
  if(action==='confirmUndo')return change('undo',{confirmed:true,proof:val('proof')},'已撤回，相关统计已更新')
- if(action==='saveLimits')return change('limits',{limits:Object.fromEntries($$('[data-limit]').map(el=>[el.dataset.limit,el.value.trim()]))},'月预算已更新')
+ if(action==='unsetLimit')return unsetLimit(button)
+ if(action==='saveLimits')return saveBudgets()
  if(action==='mode'){mode=id;activeReport='';return render(true)}
  if(action==='generate')return generate()
  if(action==='openReport')return openReport(id)
@@ -144,6 +154,7 @@ document.addEventListener('input',e=>{
   $('#strength').classList.toggle('green',level>0)
  }
  if(id==='query'){q=e.target.value;page=0;renderList()}
+ if(e.target.matches('input[data-limit]'))limitFeedback(e.target)
 })
 document.addEventListener('change',e=>{
  const v=e.target.value,id=e.target.id
@@ -163,7 +174,7 @@ document.addEventListener('change',e=>{
  }
 })
 document.addEventListener('keydown',e=>{
- if(whenPickerPanel.open)return
+ if(whenPickerPanel.open||$('#clarifications').open)return
  if(confirmation.open){if(e.repeat&&e.key==='Enter')e.preventDefault();return}
  if(e.isComposing||e.repeat)return
  if(e.key==='Escape'&&!dlg.open&&!$('#updatePane').hidden){
@@ -179,7 +190,12 @@ document.addEventListener('keydown',e=>{
  if(action){e.preventDefault();click(action).catch(error)}
 })
 for(const evt of ['dragover','drop'])document.addEventListener(evt,e=>e.preventDefault())
-dlg.addEventListener('cancel',e=>{e.preventDefault();if(moving)cancelMove();else if(upgradeUI)cancelUpdate();else dismiss()})
+dlg.addEventListener('cancel',e=>{
+ // The file picker's cancel event bubbles. Keep the guide open on picker cancel.
+ if(e.target!==dlg)return
+ e.preventDefault()
+ if(moving)cancelMove();else if(upgradeUI)cancelUpdate();else dismiss()
+})
 api.listen(async reason=>{
  try{
   if(reason==='flush'){
@@ -199,6 +215,7 @@ api.listen(async reason=>{
  }catch(e){error(e)}
 })
 function refreshLive(){
+ refreshBudgetDay()
  if(upgradeUI||!state||unit!=='live'||pinned()||busyAI||dlg.open||confirmation.open||!['home','reports'].includes(screen))return
  const next=B.precise()
  if(next===at)return

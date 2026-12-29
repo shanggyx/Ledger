@@ -43,9 +43,9 @@ function dialog(title,body,actions='',wide=false){
  if(!dlg.open)dlg.showModal()
  dlg.querySelector('.inside').scrollTop=0
 }
-function dismiss(){closeWhen(false);stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
+function dismiss(){Clarify.close();Organizer.cancel();closeWhen(false);stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
 function resetView(){
- clearTimeout(timer);releaseEditor(false)
+ clearTimeout(timer);releaseEditor(false);resetBudgets()
  screen='home';tab='overview';unit='month';at=B.stamp();from=at.slice(0,8)+'01';to=at.slice(0,10)
  mode='out';activeReport='';past=[];future=[];files=[];draft='';force='';localOnce=false;review=null;selectedId='';setting='general';clearFilters()
 }
@@ -97,11 +97,11 @@ function login(){
  }
 }
 function nav(){
- const over=B.budgets(state.rows,state.limits,B.stamp().slice(0,7)).filter(r=>r.used>r.limit).length
+ const over=B.currentOver(state).length
  const link=(id,title,ic,extra='')=>btn('nav',title+extra,ic,screen===id?'active':'','data-id="'+id+'"')
  $('#nav').innerHTML=`<div class="brand"><img src="icon.png" alt=""><b>拾账</b><span>Ledger</span></div>
  ${btn('new','记一笔 <kbd>Ctrl + N</kbd>','plus','new')}
- ${link('home','收支记录','history')}${link('budget','分类预算','chart-pie',over?'<span class="ping">'+over+' 超额</span>':'')}
+ ${link('home','收支记录','history')}${link('budget','分类预算','chart-pie',over?'<span class="ping">'+over+' 项超额</span>':'')}
  ${link('reports','收支报告','chart-no-axes-combined')}
  <small>管理</small>${btn('import','导入账单','folder-input')}${link('archive','总结历史','archive')}
  <div class="grow"></div>${link('settings','设置','sliders-horizontal')}${link('updates','更新日志','history','<span class="version">v'+E(state.version)+'</span>')}
@@ -122,6 +122,7 @@ function move(dir){
 function go(id,t){
  past.push(view());past=past.slice(-40);future=[];screen=id
  if(id==='home'){tab=t||'overview';clearFilters()}
+ if(id==='budget'&&Object.hasOwn(B.budgetUnits,t))budgetUnit=t
  if(id==='settings')setting=t||'general'
  if(id==='reports'){activeReport='';mode='out'}
  render()
@@ -168,7 +169,7 @@ function home(withInput=true){
  return header+`<section class="hero"><div class="label flex">${icon('calendar-days')}${rangeLabel()} · ${rows.length} 笔</div><h2><span style="font-size:19px">支出</span> ${B.money(s.expense)}</h2><p>收入 <b>${B.money(s.income)}</b> 差额 <b>${B.money(s.net)}</b></p><div class="flex">${btn('new','记一笔','plus','primary')}${btn('reports','本期报告','chart-column','outline')}</div></section>
  <div id="whenPartial">${partialNotice(range)}</div>${withInput?composer():''}
  <div class="grid"><section class="card">${cardhead('最近流水　<span class="count">'+rows.length+' 笔</span>',btn('list','查看本期明细'+icon('chevron-right'),'','link'))}${rows.slice(0,6).map(line).join('')||empty('本期暂无流水，在上方输入第一笔吧','notebook-pen')}</section>
- <div class="stack"><section class="card">${cardhead('支出分布',btn('budget','分类预算'+icon('chevron-right'),'','link'))}${distribution(rows)}</section>${budgetAlert()}</div></div>`
+ <div class="stack"><section class="card">${cardhead('支出分布',btn('budget','分类预算'+icon('chevron-right'),'','link'))}${distribution(rows)}</section><div id="currentOver" style="display:contents">${budgetAlert()}</div></div></div>`
 }
 function render(keep=false){
  if(!state)return

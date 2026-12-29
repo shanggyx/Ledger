@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {setTimeout:pause}=require('node:timers/promises')
 module.exports=async({win,wc,run,state,dir})=>{
  const {ipcMain,BrowserWindow}=require('electron')
- const offer={version:'0.1.11',bytes:2097152,hash:'a'.repeat(64),delta:true,online:true}
+ const offer={version:'0.1.12',bytes:2097152,hash:'a'.repeat(64),delta:true,online:true}
  let finish,failDraft=false,checked=0,installs=0
  const events=[]
  const until=async condition=>{
@@ -87,10 +87,26 @@ module.exports=async({win,wc,run,state,dir})=>{
  assert.ok(await run("$('#updatePane').hidden&&files.length===1"))
  await click('[data-do=detach]')
  await click('[data-do=nav][data-id=budget]')
- await run("document.querySelector('[data-limit]').value='29.2';$('#upgrade button').click()")
- assert.ok(await run("$('#updatePane').innerText.includes('尚未保存的预算')&&!upgradeUI"))
- assert.equal(installs,2)
- await click('[data-do=hideOffer]')
+ const changeLimit=amount=>run("(()=>{const f=$('[data-limit]');f.value="+JSON.stringify(amount)+";f.dispatchEvent(new Event('input',{bubbles:true}))})()")
+ const guarded=async()=>{
+  await click('#upgrade button')
+  assert.ok(await run("$('#updatePane').innerText.includes('未保存的预算')&&!!$('[data-do=installNow]')&&!upgradeUI"))
+  assert.equal(installs,2)
+  await click('[data-do=hideOffer]')
+ }
+ // Direct input, editing another period and switching screens must all
+ // block a one-click restart until the user returns and saves or reverts.
+ await run("document.querySelector('[data-limit]').value='29.2'")
+ await guarded()
+ await changeLimit('29.2')
+ await click('[data-do=budgetPeriod][data-id=week]')
+ await guarded()
+ await click('[data-do=nav][data-id=home]')
+ await guarded()
+ await click('[data-do=nav][data-id=budget]')
+ await click('[data-do=budgetPeriod][data-id=month]')
+ assert.equal(await run("$('[data-limit]').value"),'29.2')
+ await changeLimit('')
  await click('[data-do=nav][data-id=home]')
  win.setSize(920,660)
  await run("document.documentElement.style.setProperty('--side','326px');state.session.name='测试账户名称很长也能更新';nav();icons()")

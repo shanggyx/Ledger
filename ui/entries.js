@@ -2,25 +2,30 @@
 function composer(){
  return `<section class="compose"><div class="chips"></div>
  <div id="composeEditor"></div>
- <input id="files" hidden type="file" multiple accept=".txt,.md,.doc,.docx,.pdf,.zip,.xlsx,.csv,.tsv,.json,.html,.htm,.log">
+ <input id="files" hidden type="file" multiple accept="${LocalFormats.accept}">
  <div class="flex">${btn('pick','添加附件','paperclip','attach')}<select id="force" aria-label="收支方向">${options([['','自动识别'],['out','支出'],['in','收入']],force)}</select>
- ${btn('manual','手动填写','square-pen')}${btn('examples','格式示例','book-open','','title="本地记账格式与示例"')}<span class="grow"></span>
+ ${btn('manual','手动填写','square-pen')}${btn('organize','AI 整理','sparkles','','title="用已连接的模型整理非标准账单"')}${btn('examples','格式示例','book-open','','title="本地记账格式与示例"')}<span class="grow"></span>
  ${btn('preview','','arrow-up','send','title="核对并记账 Enter" aria-label="核对并记账"')}</div>
  <div class="sub" id="aiHint"></div>
  <div class="input-help"><span class="muted">Enter 核对　Shift + Enter 换行</span>${btn('inputCaps','<span id="chatUsage"></span><span id="fileUsage"></span>'+icon('sliders-horizontal'),'','','id="meter"')}</div><div role="status" id="composeIssue"></div><div class="resize" title="拖动调节高度，双击复位"></div></section>`
 }
-function attach(list){
+function addAttachments(list){
  const next=files.slice(),limits=InputLimits.get(state.prefs)
- try{
-  for(const file of list){
-   if(next.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))continue
-   InputLimits.assertCount(next.length+1,limits)
-   InputLimits.assertSize(file.size,0,limits)
-   next.push(file)
-  }
-  InputLimits.assertBatch(currentDraft(),next,limits)
- }catch(e){toast(e.message+'。本次选择未加入，已保留原附件。');return}
+ for(const file of list){
+  if(next.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))continue
+  LocalFormats.checkFile(file.name)
+  InputLimits.assertCount(next.length+1,limits)
+  InputLimits.assertSize(file.size,0,limits)
+  next.push(file)
+ }
+ InputLimits.assertBatch(currentDraft(),next,limits)
+ const added=next.length-files.length
  files=next;chips()
+ return added
+}
+function attach(list){
+ try{addAttachments(list)}
+ catch(e){toast(e.message+' 本次选择未加入，已保留原附件。')}
 }
 function chips(){
  if(!$('#input'))return
@@ -71,13 +76,12 @@ async function flush(){
   if(state?.session.generation===generation)state.draft=text
  }finally{if(saving===request)saving=null}
 }
-function focusEntry(pick=false){
+function focusEntry(){
  if(screen!=='home'||tab!=='overview'||!validPeriod()){
   if(!validPeriod()){unit='month';at=B.stamp()}
   go('home')
  }
- if(pick)$('#files').click()
- else{draftEditor.focus();$('#composeEditor').scrollIntoView({block:'nearest'})}
+ draftEditor.focus();$('.compose').scrollIntoView({block:'nearest'})
 }
 function categoryOptions(k,selected){
  return B.groups.map(([g])=>{
@@ -100,7 +104,7 @@ async function preview(){
   $('#toast').replaceChildren()
   if(intakeService()!==provider||force!==direction||currentDraft()!==text||attachments.length!==files.length||attachments.some((f,i)=>f!==files[i]))throw Error('输入发生变化，请重新核对')
   if(!result.rows.length){
-   dialog('未读到可入账记录','<div class="alert">'+E(result.issues.join('\n')||'请检查文件内容和格式')+'</div>',btn('dismiss','返回检查','','outline'));return
+   dialog('未读到可入账记录','<div class="alert">'+E(result.issues.join('\n')||'请检查文件内容和格式')+'</div>',btn('dismiss','返回检查','','outline')+btn('organize','AI 整理','sparkles','primary'));return
   }
   startReview(result)
  }catch(e){
@@ -130,7 +134,7 @@ function edit(id){
   try{amount=B.cents(val('amount'))}catch{}
   if(r)$('#guardBox').hidden=r.amount===amount&&r.kind===val('editKind')
   const row={kind:val('editKind'),at:val('when'),timing:entryTiming,amount,label:val('label')}
-  const alerts=amount!==undefined&&row.at?B.warnings([...state.rows.filter(x=>x.id!==id),row],state.limits,[row]):[]
+  const alerts=amount!==undefined&&row.at?B.warnings([...state.rows.filter(x=>x.id!==id),row],state.limits,[row],state.periodLimits).map(budgetMessage):[]
   $('#budgetHint').textContent=alerts.join('\n');$('#budgetHint').hidden=!alerts.length
  }
  const update=()=>{
@@ -151,6 +155,7 @@ function undo(){
 async function change(action,data={},msg='已保存'){
  const result=await send(action,{...data,revision:state.revision})
  state=result.state
+ if(action==='limits')budgetDrafts.clear()
  if(dlg.open)dismiss()
  if(action==='add'){
   if(unit==='live')at=B.precise()
@@ -163,7 +168,7 @@ async function change(action,data={},msg='已保存'){
   if(data.batch){releaseEditor(false);files=[];draft='';force='';localOnce=false;review=null;await flush()}
  }
  render(true)
- if(result.alerts.length)dialog('已保存 · 月预算超额','<div class="alert">'+E(result.alerts.join('\n'))+'</div>',btn('undo','撤回本次','','outline')+modalButton('dismiss','知道了'))
+ if(result.alerts.length)dialog(action==='limits'&&data.periods?.month&&Object.keys(data.periods).length===1?'已保存 · 月预算超额':'已保存 · 预算超额','<div class="alert">'+E(result.alerts.map(budgetMessage).join('\n'))+'</div>',btn('undo','撤回本次','','outline')+modalButton('dismiss','知道了'))
  else toast(msg,['add','edit','remove','limits'].includes(action))
 }
 function pager(current,count,size,id){
@@ -188,36 +193,4 @@ function renderList(){
  }).join('')
  $('#list').innerHTML=`<div class="summaryline"><span>共 ${rows.length} 笔</span><span>支出<b>${B.money(s.expense)}</b></span><span>收入<b class="green">${B.money(s.income)}</b></span><span>差额<b>${B.money(s.net)}</b></span></div>`+(body||empty('没有找到符合条件的流水'))+(rows.length>50?pager(page,rows.length,50,'page'):'')
  icons()
-}
-function budgetAlert(){
- const over=B.budgets(state.rows,state.limits,B.stamp().slice(0,7)).filter(x=>x.used>x.limit)
- return over.length?'<section class="card">'+cardhead('本月超额',btn('budget','调整预算','','link'))+over.map(x=>'<div class="stat danger">'+x.label+'　超出 '+B.money(x.used-x.limit)+'</div>').join('')+'</section>':''
-}
-function budget(){
- const month=B.stamp().slice(0,7),usage=B.budgetUsage(state.rows,month)
- const groups=B.groups.slice(0,-1).map(([name,ic,color])=>({
-  name,badge:tag(name,ic,color),items:B.categories.filter(c=>c.group===name)
- }))
- // All cards in a grid row share tracks. Allow more room for long currency values
- // without changing the column positions on each keystroke.
- const count=1+Math.max(...groups.map(g=>g.items.length))
- const extra=Math.max(0,B.money(Math.max(0,...usage.values())).length-10)*8
- const field=Math.max(84,18+7.5*B.decimal(Math.max(0,...Object.values(state.limits))).length)
- function limit(label,badge=''){
-  const used=usage.get(label)||0,max=state.limits[label],over=max!==undefined&&used>max
-  const progress=max===undefined?'':`<span class="limit-status">
-    <span class="track" aria-hidden="true"><i style="width:${max?Math.min(100,used/max*100):used?100:0}%"></i></span>
-    <small>${over?'已超出 '+B.money(used-max):'还可用 '+B.money(max-used)}</small></span>`
-  const amount=B.money(used)
-  return `<label class="limitrow${badge?' limit-main':''}${over?' over':''}">
-    <span class="limit-name"${badge?' role="heading" aria-level="2"':''}>${badge}${E(label)}</span>
-    <span class="limit-used" title="本月已用 ${amount}">${amount}</span>
-    <input data-limit="${E(label)}" aria-label="${E(label)}月上限（元）" aria-describedby="limit-help" inputmode="decimal" value="${max===undefined?'':B.decimal(max)}" placeholder="0" title="${E(label)}月上限（元），留空不限">
-    ${progress}</label>`
- }
- const save=btn('saveLimits','保存预算','check','primary')
- return heading('分类预算',btn('undo','撤回','undo-2','outline',state.undo?'':'disabled')+save)+`<p class="muted limit-help" id="limit-help">${month.slice(0,4)} 年 ${Number(month.slice(5))} 月已用金额（元）。右侧填写月上限，灰色 0 表示不限，输入 0 则每笔正支出都提醒。</p>
- <div class="limitgrid" style="--limit-rows:${count};--amount-extra:${extra}px;--limit-field:${field}px">${groups.map(({name,badge,items})=>
-  `<section class="card limit-card" aria-label="${E(name)}预算">${limit(name,badge)}${items.map(c=>limit(c.label)).join('')}</section>`
- ).join('')}</div><div class="actions limit-actions"><span class="sub grow">大类和子类分别计算。跨月且无法确定月份的流水不占用单月预算。</span>${save}</div>`
 }

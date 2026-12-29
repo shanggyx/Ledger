@@ -65,7 +65,7 @@ function settings(){
  if(setting==='ai')content=`<section class="card"><h2>记账与总结</h2>
  ${row('收支总结','记账分类和总结共用这项选择。选「本机统计」即可在本机完成两项操作。','<select id="provider" aria-label="收支总结">'+options([['local','本机统计'],...state.providers.map(x=>[x.id,x.label])],p.provider)+'</select>'+btn('saveAI','保存选择','','primary'))}
  ${p.needsModelSave?'<p class="alert">已保留旧版的总结服务。重新保存选择前，记账分类只在本机进行。</p>':''}
- <p class="sub model-note">使用外部服务时，分类只发送去重后的项目说明和收支方向，总结只发送时段和分类汇总。原文件留在本机，请先检查说明中的个人信息。密钥加密保存在当前账户，外部服务可能计费。</p>
+ <p class="sub model-note">使用外部服务时，分类只发送去重后的项目说明和收支方向，总结只发送时段和分类汇总。单独使用「AI 整理」并确认后，会发送预览中的账单文字，含日期与金额。原文件留在本机，请先检查说明中的个人信息。密钥加密保存在当前账户，外部服务可能计费。</p>
  ${state.providers.map(x=>row(E(x.label),E(x.location||x.model)+' · '+E(x.env),'<span class="'+(x.ready?'green':'muted')+'">'+(x.ready?'已配置':'未检测到')+'</span>'+(x.id.endsWith('-api')?btn('apiKey','配置','','outline','data-id="'+x.id+'"'):btn('client','路径','','outline','data-id="'+x.id+'"')))).join('')}
  </section>`
  if(setting==='input')content=intakeSettings()

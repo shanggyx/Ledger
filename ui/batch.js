@@ -14,6 +14,7 @@ const Batch=(()=>{
    const old=!!row.duplicate
    if(old){row.why=row.why.filter(x=>x!==duplicate&&x!==similar);delete row.duplicate}
    let id
+   if(row.gaps?.length){row.selected=false;continue}
    try{if(!row.at)continue;id=key(row,core.cents(row.amount))}catch{continue}
    if(keys.has(id)){
     row.why.unshift(T.broad(row)?similar:duplicate);row.duplicate=true
@@ -48,13 +49,14 @@ const Batch=(()=>{
    row.why=row.why.filter(x=>x!==invalid&&x!=='日期或时刻无效，请核实原文')
    delete row.badDate
   }
+  if(row.missingDay&&row.gaps)row.why=row.why.filter(s=>s!=='日期无法与原文匹配，请补选')
   row.missingDay=false
   if(row.inferredDate)delete row.inferredDate
   if(row.groupDate)delete row.groupDate
   if(row.clock)delete row.clock
   if(row.slot){delete row.slot;delete row.slotReason}
   if(row.proposal)delete row.proposal
-  if(!row.touched&&!row.blocked)row.selected=true
+  if(!row.touched&&!row.blocked&&!row.gaps?.length)row.selected=true
  }
  function fill(rows,targets,choice,known=[]){
   if(!targets.length)throw Error('没有待补时间的记录')
@@ -87,54 +89,31 @@ const Batch=(()=>{
   if(!T.day(day))throw Error('请指定有效日期')
   return fill(rows,rows.filter(r=>r.missingDay&&r.period===period&&!r.at),{from:day,basis:'批量补填日期'},known)
  }
- // A review may contain many thousands of rows. Recalculate only the edited
- // item and the corresponding month/category budget buckets on each input.
- function tally(rows,known=[],limits={}){
-  const months=new Map(),cache=new WeakMap(),over=new Map()
+ // Recalculate only the edited row and its affected budget periods.
+ function tally(rows,known=[],limits={},periodLimits={}){
+  const cache=new WeakMap(),budget=core.budgetTracker(limits,periodLimits)
   const totals={selected:0,invalid:0,expense:0,income:0}
-  const caps=Object.keys(limits).length
-  function spend(at,label,amount,delta){
-   if(!caps||!Object.hasOwn(limits,label))return
-   const key=at.slice(0,7)+' · '+label
-   let bucket=months.get(key)
-   if(!bucket)months.set(key,bucket={amount:0,changed:0})
-   bucket.amount+=amount;bucket.changed+=delta
-   const surplus=bucket.amount-limits[label]
-   if(bucket.changed>0&&surplus>0)over.set(key,surplus)
-   else over.delete(key)
-  }
-  function budget(r,amount,delta){
-   if(!caps||r.kind!=='out'||T.crossMonth(r))return
-   spend(r.at,r.label,amount,delta)
-   const group=core.cat(r.label)?.group
-   if(group&&group!==r.label)spend(r.at,group,amount,delta)
-  }
   function apply(v,direction){
    totals.selected+=direction
    if(!v){totals.invalid+=direction;return}
    totals[v.kind==='in'?'income':'expense']+=v.amount*direction
-   budget(v,v.amount*direction,direction)
+   budget.add(v,v.amount*direction,direction)
   }
   function update(r){
    if(cache.has(r)){apply(cache.get(r),-1);cache.delete(r)}
    if(!r.selected)return
    let v
    try{
-    if(r.note.trim()&&core.valid(r.at)&&core.cat(r.label)?.kind===r.kind)
+    if(!r.gaps?.length&&r.note.trim()&&core.valid(r.at)&&core.cat(r.label)?.kind===r.kind)
      v={at:r.at,timing:r.timing,label:r.label,kind:r.kind,amount:core.cents(r.amount)}
    }catch{}
    cache.set(r,v)
    apply(v,1)
   }
-  if(caps)for(const r of known)budget(r,r.amount,0)
+  if(budget.active)for(const r of known)budget.add(r,r.amount,0)
   for(const r of rows)update(r)
   function read(){
-   const warnings=[]
-   for(const [key,surplus] of over){
-    warnings.push(key+' 超出 '+core.money(surplus))
-    if(warnings.length===2)break
-   }
-   return {...totals,warnings}
+   return {...totals,warnings:budget.alerts(2),overCount:budget.count}
   }
   return {update,read}
  }

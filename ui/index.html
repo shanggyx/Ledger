@@ -3,11 +3,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data:;object-src 'none';base-uri 'none';form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>拾账 · Ledger</title>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ledger.css"><link rel="stylesheet" href="report.css"><link rel="stylesheet" href="controls.css"><link rel="stylesheet" href="update.css"><link rel="stylesheet" href="time-picker.css">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ledger.css"><link rel="stylesheet" href="report.css"><link rel="stylesheet" href="controls.css"><link rel="stylesheet" href="update.css"><link rel="stylesheet" href="time-picker.css"><link rel="stylesheet" href="import-guide.css"><link rel="stylesheet" href="organize.css"><link rel="stylesheet" href="clarify.css">
 <script src="../node_modules/lucide/dist/umd/lucide.min.js" defer></script>
 <script src="password.js" defer></script><script src="time.js" defer></script><script src="core.js" defer></script><script src="report.js" defer></script>
 <script src="input-limits.js" defer></script><script src="batch.js" defer></script><script src="composer.min.js" defer></script><script src="privacy.js" defer></script><script src="input-tools.js" defer></script>
-<script src="app.js" defer></script><script src="entries.js" defer></script><script src="time-picker.js" defer></script><script src="review.js" defer></script><script src="formats.js" defer></script><script src="format-guide.js" defer></script><script src="storage.js" defer></script><script src="settings.js" defer></script><script src="releases.js" defer></script><script src="update.js" defer></script><script src="events.js" defer></script>
+<script src="app.js" defer></script><script src="entries.js" defer></script><script src="budget.js" defer></script><script src="time-picker.js" defer></script><script src="gaps.js" defer></script><script src="clarify.js" defer></script><script src="review.js" defer></script><script src="formats.js" defer></script><script src="format-guide.js" defer></script><script src="import-guide.js" defer></script><script src="organize.js" defer></script><script src="storage.js" defer></script><script src="settings.js" defer></script><script src="releases.js" defer></script><script src="update.js" defer></script><script src="events.js" defer></script>
 </head>
 <body class="starting">
 <div id="startup" role="status"><img src="icon.png" alt=""><h2>正在打开拾账</h2><div class="load-track" role="progressbar" aria-label="正在加载"><i></i></div></div>
@@ -26,5 +26,5 @@
 <button title="最大化" data-do="max"><i data-lucide="square"></i></button>
 <button title="关闭" data-do="close"><i data-lucide="x"></i></button></div></header>
 <section id="updatePane" class="card upgrade-box" aria-label="在线更新" hidden></section>
-<div id="notice" hidden></div><main></main></section><dialog id="panel"></dialog><dialog id="whenPicker" aria-labelledby="whenTitle"></dialog><dialog id="sensitive" aria-labelledby="sensitiveTitle" aria-describedby="sensitiveBody"></dialog><div role="status" id="toast"></div>
+<div id="notice" hidden></div><main></main></section><dialog id="panel"></dialog><dialog id="whenPicker" aria-labelledby="whenTitle"></dialog><dialog id="clarifications" aria-labelledby="answersTitle" aria-describedby="answerHelp"></dialog><dialog id="sensitive" aria-labelledby="sensitiveTitle" aria-describedby="sensitiveBody"></dialog><div role="status" id="toast"></div>
 </body></html>

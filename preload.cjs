@@ -8,9 +8,9 @@ contextBridge.exposeInMainWorld('desktop',{
   if(r.generation!==undefined)generation=r.generation
   return r.value
  },
- async import(input,files,force,intake){
+ async import(input,files,force,intake,organize=false){
   const paths=Array.from(files,f=>webUtils.getPathForFile(f))
-  const r=await ipcRenderer.invoke('ledger','import',{input,files:paths,force,intake},generation)
+  const r=await ipcRenderer.invoke('ledger','import',{input,files:paths,force,intake,organize},generation)
   if(r.error)throw Error(r.error)
   return r.value
  },

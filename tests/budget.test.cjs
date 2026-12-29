@@ -43,3 +43,52 @@ test('空白月上限与明确设置的零元上限分别保存，清除与撤�
  a.throws(()=>configure(original,{餐饮:'-1'}),/金额/)
  a.equal(B.budgetUsage(original.rows,'2026-02').get('餐饮'),240)
 })
+
+test('取消的预算在重新打开加密账本后仍为不限，保留流水、独立子类、零额度与撤回',async()=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+ const {Accounts}=require('../lib/accounts.cjs'),{Vault}=require('../lib/vault.cjs')
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'budget-vault-'))
+ const identity={name:'本机预算验收',password:'Budget-Test-2026!',remember:false}
+ async function withBook(op,fn){
+  const accounts=new Accounts(root,{isEncryptionAvailable:()=>false})
+  let vault
+  try{
+   await accounts.dispatch(op,identity,accounts.generation,null,async()=>{})
+   vault=new Vault(accounts)
+   return fn(vault)
+  }finally{vault?.close();accounts.db.close()}
+ }
+ const item={kind:'out',label:'正餐',amount:'10.20',note:'午饭',at:B.stamp()}
+ const save=(book,limits)=>L.apply(book,'limits',{revision:book.revision,limits})
+ const add=book=>L.apply(book,'add',{revision:book.revision,items:[item]})
+ const first=await withBook('register',vault=>{
+  const start=add(L.blank()).next
+  const limited=save(start,{餐饮:'2',正餐:'0',外卖:'99',房租:'1000'})
+  a.equal(limited.alerts.length,2)
+  const clear=save(limited.next,{餐饮:'',正餐:'0',外卖:'99',房租:'1000'})
+  a.deepEqual(clear.alerts,['正餐 超出 ¥10.20'])
+  vault.write('book',clear.next)
+  return start.rows
+ })
+ await withBook('login',vault=>{
+  let book=vault.read('book')
+  a.deepEqual(book.limits,{正餐:0,外卖:9900,房租:100000})
+  a.deepEqual(book.rows,first)
+  const undo=L.apply(book,'undo',{revision:book.revision,confirmed:true}).next
+  a.equal(undo.limits.餐饮,200)
+  for(const text of ['20.40','30.60']){
+   const changed=add(book)
+   a.deepEqual(changed.alerts,[item.at.slice(0,7)+' · 正餐 超出 ¥'+text])
+   book=changed.next
+  }
+  const cleared=save(book,{餐饮:'',正餐:'',外卖:'99',房租:'1000'})
+  a.deepEqual(cleared.alerts,[])
+  vault.write('book',cleared.next)
+ })
+ await withBook('login',vault=>{
+  const book=vault.read('book')
+  a.deepEqual(book.limits,{外卖:9900,房租:100000})
+  a.deepEqual(add(book).alerts,[])
+  a.equal(book.rows.length,3)
+ })
+})

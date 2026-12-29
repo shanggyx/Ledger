@@ -27,7 +27,7 @@ function openEntryTime(){
 function askForDates(){
  const sets=new Map()
  for(const r of review.rows){
-  if(!r.missingDay||r.blocked&&!r.dateOnlyError)continue
+  if(!r.missingDay||Gaps.pending(r)||r.blocked&&!r.dateOnlyError)continue
   const key=r.dateGroup+'|'+(r.proposal?.join()||'')
   if(!sets.has(key))sets.set(key,[])
   sets.get(key).push(r)
@@ -47,7 +47,7 @@ function closeWhen(resume=true){
 }
 function refreshReviewTimes(){
  const y=$('#panel .inside').scrollTop
- review.tally=Batch.tally(review.rows,state.rows,state.limits)
+ review.tally=Batch.tally(review.rows,state.rows,state.limits,state.periodLimits)
  drawReview()
  $('#panel .inside').scrollTop=y
 }
@@ -99,7 +99,7 @@ function openWhen(task){
   </div>
   <div class="sub" id="whenHint" role="status"></div>
   </div><div id="whenError" class="message" role="alert"></div>
-  <div class="actions">${batch&&n>1?check('whenFirst','只改第一笔'):''}<span class="grow"></span>${btn('whenBack',batch?'先跳过':'取消','','outline')}${modalButton('whenApply','应用时间')}</div>`
+  <div class="actions">${batch&&n>1?check('whenFirst','只改第一笔'):''}<span class="grow"></span>${btn(batch&&review.organized&&groups.length>1?'whenSkip':'whenBack',batch?(review.organized&&groups.length>1?'跳过这组':'先跳过'):'取消','','outline')}${modalButton('whenApply','应用时间')}</div>`
  whenPickerPanel.oninput=updateWhen
  whenPickerPanel.onchange=()=>updateWhen()
  dlg.classList.add('behind-time')
@@ -187,6 +187,10 @@ function whenAction(action,id){
  }
  try{
   if(action==='whenBack')return closeWhen()
+  if(action==='whenSkip'&&timeTask.groups?.length>1){
+   const groups=timeTask.groups.slice(1)
+   return openWhen({mode:'batch',groups,targets:groups[0]})
+  }
   if(action==='whenMode')return chooseWhenMode(id)
   if(action==='whenQuick'||action==='whenHint')return applyWhen(quickWhen(action==='whenHint'?'hint':id))
   if(action==='whenApply'){

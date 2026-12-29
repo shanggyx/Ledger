@@ -18,7 +18,8 @@ function showUpdatePane(html){
  if(html)icons()
 }
 function pendingEdits(){
- return $$('main .settings input, main .settings select, main [data-limit]').some(el=>{
+ if(screen==='budget')return budgetDrafts.size>0||$$('main [data-limit]').some(el=>el.value.trim()!==savedLimit(el.dataset.limit))
+ return $$('main .settings input, main .settings select').some(el=>{
   if(el.tagName==='SELECT')return el.value!==(el.querySelector('option[selected]')||el.options[0])?.value
   if(el.type==='checkbox')return el.checked!==el.defaultChecked
   return el.value!==el.defaultValue
@@ -31,7 +32,8 @@ function startUpgrade(action,version){
  if(draftEditor?.composing)throw Error('请先完成当前输入再更新')
  const risks=[]
  if(files.length)risks.push('还有 '+files.length+' 个未入账的附件，重启后需要重新选择。')
- if(pendingEdits())risks.push('当前页有尚未保存的'+(screen==='budget'?'预算':'设置')+'，重启后会丢失这些改动。')
+ if(budgetDrafts.size||screen==='budget'&&pendingEdits())risks.push('还有未保存的预算，重启后会丢失这些改动。')
+ if(screen==='settings'&&pendingEdits())risks.push('当前页有尚未保存的设置，重启后会丢失这些改动。')
  if(risks.length&&action!=='installNow'){
   showUpdatePane(`<div class="flex"><span class="badge warn">${icon('alert-circle')}</span>
    <div class="grow"><h3>更新至 v${E(version)} 前请留意</h3>

@@ -86,7 +86,7 @@ function snapshot(){
 }
 function worker(arg){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(path.join(__dirname,'lib/import.cjs'),{workerData:{...arg,known:book.rows,job:'import',timeRanges:true,now:B.stamp()},resourceLimits:{maxOldGenerationSizeMb:384}})
+  const w=new Worker(path.join(__dirname,'lib/import.cjs'),{workerData:{...arg,known:arg.organize?[]:book.rows,job:'import',timeRanges:true,now:B.stamp()},resourceLimits:{maxOldGenerationSizeMb:384}})
   const timer=setTimeout(()=>{reject(Error('解析超时，请拆分文件后重试'));w.terminate()},60000)
   w.once('message',m=>{clearTimeout(timer);w.terminate();m.error?reject(Error(m.error)):resolve(m.data)})
   w.once('error',e=>{clearTimeout(timer);reject(e)})
@@ -243,8 +243,19 @@ async function handle(action,p){
   if(!Array.isArray(files)||files.some(f=>typeof f!=='string'))throw Error('文件列表无效')
   InputLimits.assertCount(files.length+InputLimits.usage(input,[]).links,caps)
   stopIntake()
-  const result=await worker({input,files,caps,force:['in','out'].includes(p.force)?p.force:''})
   const service=L.classificationService(preferences(),p.intake)
+  const force=['in','out'].includes(p.force)?p.force:''
+  if(p.organize===true){
+   if(service==='local'||!clients.describe(service,executable).ready)throw Error('请先配置并选择可用的客户端或 API')
+   if(hidden&&!test)throw Error('隔离验证不调用外部模型')
+   const data=await worker({input,files,caps,force,organize:true})
+   if(L.classificationService(preferences(),p.intake)!==service)throw Error('模型选择已改变，请重新整理')
+   stopIntake()
+   intakeJob=require('./lib/organize.cjs').create(data,service,force,book.rows)
+   keepIntake()
+   return intakeJob.preview()
+  }
+  const result=await worker({input,files,caps,force})
   if(service!=='local'&&result.rows.length){
    const info=clients.describe(service,executable)
    if(!info.ready)result.ai={error:info.label+' 未配置，已使用本机分类。请检查模型服务。'}
@@ -259,8 +270,20 @@ async function handle(action,p){
   }
   return result
  }
+ if(action==='organize'){
+  const job=intakeJob
+  if(!job?.preview||job.id!==p.id)throw Error('本次整理已结束，请重新提交')
+  keepIntake()
+  if(p.preview!==undefined)return job.preview(p.preview)
+  if(p.confirmed!==true)throw Error('请先预览并确认发送账单文字')
+  if(L.classificationService(preferences(),job.provider)!==job.provider||!clients.describe(job.provider,executable).ready)throw Error('当前服务不可用，请检查模型设置')
+  const chunk=await job.next(test?require('./tests/organize-fixture.cjs'):undefined)
+  if(job!==intakeJob)throw Error('本轮整理已停止')
+  if(chunk.finished)stopIntake()
+  return chunk
+ }
  if(action==='suggest'){
-  if(!intakeJob||intakeJob.id!==p.id)throw Error('核对已结束，请重新解析')
+  if(!intakeJob||intakeJob.preview||intakeJob.id!==p.id)throw Error('核对已结束，请重新解析')
   const job=intakeJob
   keepIntake()
   const chunk=await job.next(test?require('./tests/gpt-fixture.cjs'):undefined)
@@ -324,7 +347,7 @@ async function handle(action,p){
 ipcMain.handle('ledger',async(e,action,p,generation)=>{
  try{
   if(!trusted(e)||storageError)throw Error(storageError||'来源无效')
-  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
+  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
   if(moveController||pendingStorage)throw Error('正在检查或迁移工作区，请稍候')
   if(leavingForUpdate||updateController&&action!=='state'&&action!=='draft')throw Error('更新正在进行，请稍候')
   if(p?.confirmed!==true){
