@@ -40,7 +40,7 @@ if(!process.versions.electron){
    const update=require('../lib/update.cjs')
    const next=require('../package.json').version
    const exe=path.join(process.env.LOCALAPPDATA,'Programs','Ledger','Ledger.exe')
-   const prev=require('../ui/releases.js')[1].version
+   const prev=require('../ui/releases.js').slice(1).find(r=>!r.internal).version
    const current=await update.check(root,next,true,exe,{fetch})
    assert.equal(current,null)
    const online=require('../lib/online.cjs')

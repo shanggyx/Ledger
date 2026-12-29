@@ -1,6 +1,6 @@
 # 拾账 Ledger
 
-Windows x64 个人记账应用，当前版本 **v0.1.12**。在一个输入框中录入收支、导入账单，按时间查看明细、跟踪分类预算并导出可交互的报告。每个账户使用独立的本机账本。
+Windows x64 个人记账应用，当前版本 **v0.1.13**。在一个输入框中录入收支、导入账单，按时间查看明细、跟踪分类预算并导出可交互的报告。每个账户使用独立的本机账本。
 
 [下载 Windows 版本](https://github.com/shanggyx/Ledger/releases/latest) · [所有发布](https://github.com/shanggyx/Ledger/releases) · [应用内历次更新记录](ui/releases.js)
 
@@ -10,15 +10,15 @@ Windows x64 个人记账应用，当前版本 **v0.1.12**。在一个输入框�
 
 | 使用情况 | 选择的文件 |
 | --- | --- |
-| 首次安装，或运行时不兼容 | `Ledger-Setup-0.1.12-x64.exe` |
-| 从 v0.1.11 安装版升级，运行时未改动 | `Ledger-Update-0.1.12-x64.exe` |
-| 仅需解压运行 | `Ledger-0.1.12-portable-x64.zip`，解压后启动 `Ledger-win-x64\Ledger.exe` |
+| 首次安装，或运行时不兼容 | `Ledger-Setup-0.1.13-x64.exe` |
+| 从 v0.1.11 安装版升级，运行时未改动 | `Ledger-Update-0.1.13-x64.exe` |
+| 仅需解压运行 | `Ledger-0.1.13-portable-x64.zip`，解压后启动 `Ledger-win-x64\Ledger.exe` |
 
-从 v0.1.11 升级，点击右上角「更新至 v0.1.12」，或在「更新日志 → 检查更新」中点击「更新并重启」。更早的版本可保存草稿并退出后使用完整安装包。便携版共用同一存档位置设置，请将新版压缩包解压到新目录。
+从 v0.1.11 升级，点击右上角「更新至 v0.1.13」，或在「更新日志 → 检查更新」中点击「更新并重启」。更早的版本可保存草稿并退出后使用完整安装包。便携版共用同一存档位置设置，请将新版压缩包解压到新目录。
 
 ## 界面预览
 
-以下截图来自 Windows 桌面端的演示账户，使用模拟账单。截图中的 v0.1.13 是模拟的更新提示。
+以下截图来自 Windows 桌面端的演示账户，使用模拟账单。截图中的 v0.1.14 是模拟的更新提示。
 
 [模型服务与右上角更新按钮](docs/screenshots/ai.png) · [自定义日期范围](docs/screenshots/dates.png) · [四档分类预算](docs/screenshots/budget.png) · [逐笔填写](docs/screenshots/per-row.png)
 

@@ -2,14 +2,15 @@
 const {sha,verify:verifyManifest}=require('../lib/update.cjs')
 const transfer=require('./transfer.cjs')
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
-const next=require('../package.json').version,previous=require('../ui/releases.js')[1].version
+const next=require('../package.json').version,bases=require('../ui/releases.js').slice(1)
 const root=fs.realpathSync.native('F:\\UserData\\Ledger'),qa=path.join(root,'QA','Check')
 const exe=path.join(process.env.LOCALAPPDATA,'Programs','Ledger','Ledger.exe')
 const installed=path.join(path.dirname(exe),'resources','app')
 const version=()=>JSON.parse(fs.readFileSync(path.join(installed,'package.json'),'utf8')).version
 module.exports=async function verify(fetch){
  assert.equal(typeof fetch,'function')
- assert.equal(version(),previous)
+ const previous=version()
+ assert.ok(previous===bases[0].version||previous===bases.find(r=>!r.internal).version)
  // Exercise exactly the updater that the previous installation ships.
  const {check,prepare}=require(path.join(installed,'lib/update.cjs'))
  const metadata=JSON.parse(fs.readFileSync(path.join(installed,'package.json'),'utf8'))

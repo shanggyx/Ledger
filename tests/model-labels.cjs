@@ -100,7 +100,18 @@ module.exports=async({win,wc,dir,run,state,version})=>{
   }
   throw Error('Waiting on request '+n+' '+await run("dlg.innerText.slice(0,230)"))
  }
- const escape=()=>run("(()=>{const top=confirmation.open?confirmation:dlg;top.dispatchEvent(new Event('cancel',{cancelable:true}))})()")
+ // Dispatch Chromium keyboard input only to the hidden test WebContents.
+ // A synthetic cancel event alone misses non-cancelable native closes.
+ const escape=async()=>{
+  a.equal(win.isVisible(),false)
+  a.equal(win.isFocused(),false)
+  a.equal(wc,win.webContents)
+  await run("window.escSeen=0;window.addEventListener('keydown',e=>{if(e.key==='Escape')window.escSeen++},{capture:true,once:true})")
+  wc.sendInputEvent({type:'keyDown',keyCode:'Escape'})
+  wc.sendInputEvent({type:'keyUp',keyCode:'Escape'})
+  await pause(65)
+  a.equal(await run('window.escSeen'),1)
+ }
  await run(`Object.assign(state,${JSON.stringify(state)});draftEditor.set(state.draft);nav();icons();intakeHint()`)
  await contains('#aiHint','本机完成')
  for(const [id,label,model] of profiles){
@@ -150,9 +161,16 @@ module.exports=async({win,wc,dir,run,state,version})=>{
  const oldCancels=cancelled
  // Simulate the native dialog cancel and all ways out without desktop input.
  await escape();await wait('confirmation.open')
- a.ok(await run("document.activeElement.id==='keep'&&$('#keep').textContent==='继续整理'"))
+ a.ok(await run("dlg.open&&document.activeElement.id==='keep'&&$('#keep').textContent==='继续整理'"))
  await shot('model-protect')
- await escape();await wait('!confirmation.open')
+ await escape();await wait('!confirmation.open&&dlg.open')
+ for(let i=0;i<3;i++){
+  await escape();await wait('confirmation.open&&dlg.open')
+  await escape();await wait('!confirmation.open&&dlg.open')
+ }
+ await run("dlg.dispatchEvent(new Event('cancel',{cancelable:true}))")
+ await wait('confirmation.open&&dlg.open')
+ await escape();await wait('!confirmation.open&&dlg.open')
  a.equal(sent.length,1);a.equal(cancelled,oldCancels)
  await click('#panel .cardhead [data-do=dismiss]')
  await wait('confirmation.open');await click('#keep')
@@ -221,5 +239,5 @@ module.exports=async({win,wc,dir,run,state,version})=>{
  a.equal(state.organization.done,15)
  a.equal(BrowserWindow.getAllWindows().length,1)
  a.equal(win.isVisible(),false)
- console.log('PASS: 3 API models, 4 CLIs, local, unconfigured and one-off modes, 202 batches, Esc/X/back/refresh/close, pause, retry, restore and safe switch',version,process.env.LEDGER_SCALE)
+ console.log('PASS: native repeated Escape, 3 API models, 4 CLIs, local, unconfigured and one-off modes, 202 batches, Esc/X/back/refresh/close, pause, retry, restore and safe switch',version,process.env.LEDGER_SCALE)
 }

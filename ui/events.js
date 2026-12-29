@@ -194,6 +194,25 @@ document.addEventListener('change',e=>{
   sort=val('sort');kind=val('kind');group=val('group');allTime=checked('allTime');page=0;renderList()
  }
 })
+function requestPanelClose(){
+ if(moving)cancelMove()
+ else if(upgradeUI)cancelUpdate()
+ else dismissByUser().catch(error)
+}
+// Repeated native Escape can deliver a *non-cancelable* dialog cancel event.
+// The three protected dialogs opt out of native closure. Route each key to
+// the topmost dialog before the browser can close the underlying task.
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.isComposing)return
+ const answers=$('#clarifications').open
+ if(!confirmation.open&&(whenPickerPanel.open||!answers&&!dlg.open))return
+ e.preventDefault()
+ e.stopPropagation()
+ if(e.repeat)return
+ if(confirmation.open)finishConfirmation?.(false)
+ else if(answers)Clarify.action('answerClose').catch(error)
+ else requestPanelClose()
+},true)
 document.addEventListener('keydown',e=>{
  if(Organizer.protected()){
   const key=e.key.toLowerCase()
@@ -224,7 +243,7 @@ dlg.addEventListener('cancel',e=>{
  // The file picker's cancel event bubbles. Keep the guide open on picker cancel.
  if(e.target!==dlg)return
  e.preventDefault()
- if(moving)cancelMove();else if(upgradeUI)cancelUpdate();else dismissByUser().catch(error)
+ requestPanelClose()
 })
 api.listen(async reason=>{
  try{
