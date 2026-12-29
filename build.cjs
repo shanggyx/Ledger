@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFileSync}=require('node:child_process')
 const {NtExecutable,NtExecutableResource,Data,Resource}=require('resedit')
 const pkg=require('./package.json')
+require('./bundle-editor.cjs')
 const version=process.argv[2]||pkg.version
 const releases=require('./ui/releases.js')
 if(version!==pkg.version||releases[0].version!==version)throw Error('请同步更新 package.json 和 ui/releases.js 中的版本号')

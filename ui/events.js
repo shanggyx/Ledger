@@ -1,6 +1,7 @@
 'use strict'
 async function click(action,id,button){
  if(['min','max','close'].includes(action))return api.window(action)
+ if(moving){if(action==='cancelMove'||action==='dismiss')cancelMove();return}
  if(action==='closeDone'){$('#updateDone').hidden=true;return}
  if(action==='cancelUpdate'||action==='dismiss'&&upgradeUI)return cancelUpdate()
  if(upgradeUI)return toast(upgradeUI.cancellable?'请先完成或取消更新':'安装正在进行，请稍候')
@@ -42,16 +43,14 @@ async function click(action,id,button){
  }
  if(action==='page'){page+=Number(id);renderList();main.scrollTop=0;return}
  if(action==='preview')return preview()
+ if(['examples','exampleType','copyExample','template','useLocal'].includes(action))return exampleAction(action,id)
+ if(action==='changeWorkspace')return changeWorkspace()
+ if(action==='browseWorkspace')return browseWorkspace()
+ if(action==='prepareWorkspace')return prepareWorkspace()
  if(action==='inputCaps')return go('settings','input')
  if(action==='saveCaps')return saveInputCaps()
  if(action==='defaultCaps'){for(const [key,v] of Object.entries(InputLimits.defaults))$('#cap-'+key).value=v;return}
- if(action==='all'||action==='none'){review.rows.forEach(r=>r.selected=action==='all');return drawReview()}
- if(action==='reviewPage'){review.page+=Number(id);return drawReview()}
- if(action==='accept'){
-  if(review.revision!==state.revision)throw Error('账本已经改变，请重新核对')
-  const items=review.rows.filter(r=>r.selected)
-  return change('add',{items,batch:true},'已入账 '+items.length+' 笔')
- }
+ if(['all','none','reviewPage','accept','yearApply','bulkDate','unchecked','stopSuggest','retrySuggest'].includes(action))return reviewAction(action,id)
  if(action==='edit'||action==='manual')return edit(id)
  if(action==='saveEntry'){
   const item={id:selectedId,kind:val('editKind'),note:val('note'),amount:val('amount'),at:val('when'),label:val('label'),learn:checked('learn')}
@@ -97,7 +96,11 @@ async function click(action,id,button){
   if(checked('autoAI')&&state.prefs.provider==='local')throw Error('请先在模型服务中选择外部模型')
   return change('prefs',{...state.prefs,remind:checked('remind'),time:val('time'),frequency:val('frequency'),autoAI:checked('autoAI'),automatic:checked('automatic')})
  }
- if(action==='saveAI')return change('prefs',{...state.prefs,provider:val('provider'),autoAI:state.prefs.provider===val('provider')&&state.prefs.autoAI},'已更新模型选择')
+ if(action==='saveAI'){
+  await change('prefs',{...state.prefs,intake:val('intakeProvider'),choseReportModel:true,provider:val('provider'),autoAI:state.prefs.provider===val('provider')&&state.prefs.autoAI},'已更新模型选择')
+  intakeMode=''
+  return
+ }
  if(action==='client'){
   const item=state.providers.find(p=>p.id===id)
   return dialog(item.label+' 路径','<div class="stack">'+field('本机可信 CLI 文件的完整路径','<input id="clientPath" value="'+E(item.custom)+'" placeholder="留空自动检测">')+'<p class="sub">仅填写命令行程序的 EXE 文件路径，不含参数。Cursor、Gemini、Antigravity 也支持 Node.js 脚本入口。请勿填写图形客户端。</p></div>',btn('dismiss','取消','','outline')+btn('saveClient','保存路径','','primary','data-id="'+id+'"'))
@@ -142,6 +145,7 @@ document.addEventListener('change',e=>{
  const v=e.target.value,id=e.target.id
  if(id==='verify')$('#pinBox').hidden=v!=='pin'
  if(id==='force')force=v
+ if(id==='intakeMode'){intakeMode=v;intakeHint()}
  if(id==='remember')$('#days').disabled=!e.target.checked
  if(['at','from','to','hour'].includes(id)){
   if(id==='at')at=(v||B.stamp().slice(0,10))+at.slice(10)
@@ -170,7 +174,7 @@ document.addEventListener('keydown',e=>{
  if(action){e.preventDefault();click(action).catch(error)}
 })
 for(const evt of ['dragover','drop'])document.addEventListener(evt,e=>e.preventDefault())
-dlg.addEventListener('cancel',e=>{e.preventDefault();if(upgradeUI)cancelUpdate();else dismiss()})
+dlg.addEventListener('cancel',e=>{e.preventDefault();if(moving)cancelMove();else if(upgradeUI)cancelUpdate();else dismiss()})
 api.listen(async reason=>{
  try{
   if(reason==='flush'){

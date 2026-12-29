@@ -88,17 +88,18 @@ test('解压条目、单项大小和累计体积限制覆盖多个文档',async(
  const large=await reader.ingest({files:[file],caps:{...defaults,single:1}})
  a.match(large.issues[0],/解压超过单条目/)
 })
-test('终端导入接受十万字符和 2,000 笔，拒绝第 2,001 笔',async()=>{
+test('终端导入接受十万字符和超过 2,000 笔的短流水',async()=>{
  const line='午餐'+'甲'.repeat(44)+' 12\n'
  a.equal(line.length,50)
  const ok=await reader.ingest({input:line.repeat(2000)})
  a.equal(ok.rows.length,2000);a.equal(ok.issues.length,0)
  const over=await reader.ingest({input:'早饭 7\n'.repeat(2001)})
- a.equal(over.rows.length,0);a.match(over.issues[0],/2000/)
+ a.equal(over.rows.length,2001);a.equal(over.issues.length,0)
  const large=await reader.ingest({input:' '.repeat(499996)+'午餐 2',caps:{...defaults,chars:500000}})
  a.equal(large.rows[0].amount,'2')
  const bad=await reader.ingest({input:'、'.repeat(500000),caps:{...defaults,chars:500000}})
- a.equal(bad.rows.length,0);a.match(bad.issues[0],/按行拆分/)
+ a.equal(bad.rows.length,1);a.equal(bad.rows[0].selected,false)
+ a.ok(bad.rows[0].blocked&&bad.rows[0].noModel);a.match(bad.rows[0].why[0],/按笔拆行/)
 })
 test('实时按秒滚动，跨日跨年恰含 300 秒，排除未来与恰好过期的记录',()=>{
  const now='2027-01-01T00:02',span=B.period('live',now)
@@ -123,6 +124,6 @@ test('历史日志包含各安装版本，首项版本与安装包一致',()=>{
  const versions=require('../ui/releases.js'),pkg=require('../package.json')
  a.equal(versions[0].version,pkg.version)
  a.equal(new Set(versions.map(x=>x.version)).size,versions.length)
- for(const v of ['0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5','0.1.6'])a.ok(versions.some(x=>x.version===v&&x.title&&x.features.length))
+ for(const v of ['0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5','0.1.6','0.1.7'])a.ok(versions.some(x=>x.version===v&&x.title&&x.features.length))
  for(let i=1;i<versions.length;i++)a.ok(versions[i-1].version.localeCompare(versions[i].version,'en',{numeric:true})>0)
 })

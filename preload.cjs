@@ -8,13 +8,16 @@ contextBridge.exposeInMainWorld('desktop',{
   if(r.generation!==undefined)generation=r.generation
   return r.value
  },
- async import(input,files,force){
+ async import(input,files,force,intake){
   const paths=Array.from(files,f=>webUtils.getPathForFile(f))
-  const r=await ipcRenderer.invoke('ledger','import',{input,files:paths,force},generation)
+  const r=await ipcRenderer.invoke('ledger','import',{input,files:paths,force,intake},generation)
   if(r.error)throw Error(r.error)
   return r.value
  },
  ready(){ipcRenderer.send('page-ready',{title:document.title,login:!!document.querySelector('#credentials'),ready:!!document.querySelector('.hero'),error:!!document.querySelector('.fatal')})},
+ cancelMove(){ipcRenderer.send('cancel-workspace')},
+ workspaceProgress(fn){ipcRenderer.on('workspace-progress',(_,info)=>fn(info))},
+ cancelIntake(id){ipcRenderer.send('cancel-intake',id)},
  cancelUpdate(){ipcRenderer.send('cancel-update')},
  updateProgress(fn){ipcRenderer.on('update-progress',(_,info)=>fn(info))},
  window(action){if(action==='flushed')ipcRenderer.send('flushed');else ipcRenderer.send('window',action)},

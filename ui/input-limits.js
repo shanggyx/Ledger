@@ -11,7 +11,10 @@ const InputLimits=(()=>{
   expanded:['解压后总量',64,64,'MB']
  })
  const defaults=Object.freeze(Object.fromEntries(Object.entries(fields).map(([k,[,v]])=>[k,v])))
- const rows=2000
+ // The shortest non-empty text candidate plus its separator takes two code points.
+ // Even the largest allowed chat draft fits. Bound expansion across file inputs too.
+ const rows=Math.ceil(fields.chars[2]/2)
+ const rowError=()=>Error('本批超过 '+rows.toLocaleString('zh-CN')+' 条候选流水，请减少附件或拆分后导入')
  function validate(config){
   if(!config||typeof config!=='object'||Array.isArray(config))throw Error('请完整填写输入限制')
   const result={}
@@ -66,6 +69,6 @@ const InputLimits=(()=>{
   for(const file of files){assertSize(file.size,n,limits);n+=file.size}
   return status
  }
- return {fields,defaults,MB,rows,validate,get,length,assertText,assertCount,assertSize,assertBatch,split,usage}
+ return {fields,defaults,MB,rows,rowError,validate,get,length,assertText,assertCount,assertSize,assertBatch,split,usage}
 })()
 if(typeof module!=='undefined')module.exports=InputLimits

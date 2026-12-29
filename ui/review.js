@@ -1,0 +1,239 @@
+'use strict'
+const reviewSize=30
+const intakeChoices=[['gpt-api','GPT API'],['local','本机识别']]
+function intakeHint(){
+ const el=$('#aiHint')
+ if(!el)return
+ const ready=state.providers?.some(x=>x.id==='gpt-api'&&x.ready)
+ el.textContent=val('intakeMode')==='local'?'仅在本机解析和分类':ready?
+  '核对时向 GPT API 发送去重后的项目说明和收支方向，可能计费。原文件留在本机。':
+  'GPT API 尚未配置，将在本机分类。可在设置 → 模型服务中添加密钥。'
+}
+function startReview(result){
+ const {rows,ai}=result
+ if(ai)ai.batch=0
+ const first=rows.find(r=>r.inferredDate&&r.at)
+ const year=first?Number(first.at.slice(0,4))-(first.yearOffset||0):new Date().getFullYear()
+ review={...result,page:0,revision:state.revision,year,choices:B.learned(state.rows)}
+ review.tally=Batch.tally(rows,state.rows,state.limits)
+ if(ai)ai.running=!!ai.count
+ drawReview()
+ if(ai?.running)runSuggestions(review)
+}
+function stopSuggestions(item){
+ const ai=item?.ai
+ if(!ai?.id||ai.finished||ai.stopped)return
+ ai.running=false;ai.stopped=true
+ api.cancelIntake(ai.id)
+}
+function progressLabel(){
+ const ai=review.ai
+ if(!ai)return ''
+ const done=numberLabel(ai.done||0),count=numberLabel(ai.count||0)
+ if(ai.stopped)return '已停止 GPT 分类 · 已核对 '+done+' / '+count+' 项，其余保留本机分类'
+ if(ai.error)return (ai.done?'已有 '+done+' 项返回。':'')+ai.error
+ if(!ai.count)return '已有指定分类或没有可发送的说明，无需调用 GPT API'
+ if(ai.finished)return 'GPT API 已核对 '+count+' 个不同项目 · 采用 '+numberLabel(ai.used||0)+' 笔建议'
+ return 'GPT API 正在分类 · '+done+' / '+count+' 个不同项目 · 第 '+(1+ai.batch)+' / '+ai.batches+' 批'
+}
+function updateProgress(){
+ const ai=review.ai,bar=$('#aiStatus')
+ if(!bar||!ai)return
+ bar.classList.toggle('warn',!!ai.error&&!ai.stopped)
+ bar.querySelector('[role=status]').textContent=progressLabel()
+ const progress=bar.querySelector('progress')
+ progress.hidden=!ai.running
+ progress.max=ai.count||1
+ progress.value=ai.done||0
+ bar.querySelector('[data-do=stopSuggest]').hidden=!ai.running
+ bar.querySelector('[data-do=retrySuggest]').hidden=!(ai.error&&ai.id&&!ai.stopped)
+}
+const localReason=/^(?:未识别分类|有多个可能分类|关键词匹配|GPT API|使用原始分类|沿用你的修正|手动分类)/
+function reviewHint(r){
+ return r.source+' · '+r.why.join(' · ')
+}
+function explainLabel(r,reason){
+ r.why=r.why.filter(w=>!localReason.test(w))
+ r.why.push(reason)
+}
+async function runSuggestions(item){
+ const ai=item.ai
+ ai.error='';ai.running=true
+ ai.batch=ai.batch||0;ai.used=ai.used||0
+ updateProgress();reviewTotals()
+ try{
+  while(ai.running&&review===item){
+   const result=await send('suggest',{id:ai.id})
+   if(!ai.running||review!==item||result.id!==ai.id)return
+   const visible=new Map($$('.review').map(box=>[Number(box.dataset.index),box]))
+   for(const u of result.updates){
+    if(u.label&&B.cat(u.label)?.kind!==u.kind)continue
+    for(const i of u.indices){
+     const r=item.rows[i]
+     if(!r||r.edited||r.learn||r.kind!==u.kind)continue
+     if(u.label){
+      r.label=u.label;ai.used++
+      explainLabel(r,'GPT API 分类')
+      item.tally.update(r)
+     }else explainLabel(r,'GPT API 未确定，保留本机分类')
+     const box=visible.get(i)
+     if(box){
+      box.querySelector('[data-key=label]').value=r.label
+      box.querySelector('.reason').textContent=reviewHint(r)
+     }
+    }
+   }
+   ai.batch++;ai.done=result.done;ai.finished=result.finished
+   ai.running=!result.finished
+   updateProgress();reviewTotals()
+  }
+ }catch(e){
+  if(!ai.running||review!==item)return
+  ai.running=false
+  ai.error='GPT 分类中断，未返回的项目沿用本机分类。'+String(e.message||'请检查网络连接').slice(0,160)
+  updateProgress();reviewTotals()
+ }
+}
+function dateTools(){
+ const byPeriod=new Map()
+ let inferred=0,periodCount=0,earliest='9999',latest=''
+ for(const r of review.rows){
+  if(r.inferredDate)inferred++
+  if(r.missingDay)byPeriod.set(r.period,(byPeriod.get(r.period)||0)+1)
+  if(r.period&&r.groupDate&&r.at){
+   const year=r.at.slice(0,4)
+   periodCount++
+   if(year<earliest)earliest=year
+   if(year>latest)latest=year
+  }
+ }
+ const dates=[]
+ if(inferred)dates.push(`<div class="flex">${numberLabel(inferred)} 笔日期缺年，起始年 <input id="reviewYear" type="number" min="1900" max="2199" value="${review.year}" aria-label="缺省起始年">${btn('yearApply','应用年份','','outline')}<span class="sub">跨年顺延，保留已指定的年份</span></div>`)
+ if(periodCount)dates.push(`<div>${numberLabel(periodCount)} 笔沿用学期日期（${earliest}${latest===earliest?'':' – '+latest}），请核对年份。</div>`)
+ if(byPeriod.size){
+  const pairs=[...byPeriod].map(([term,n])=>[term,term+' · '+n+' 笔'])
+  dates.push(`<div class="flex">仅有时段，暂未选中 <select id="undatedTerm" aria-label="待补时段">${options(pairs,review.term)}</select><input type="date" id="fillDay" min="1900-01-01" max="2199-12-31" aria-label="补填日期" value="${E(review.day)}">${btn('bulkDate','补日期并选中有效项','','outline')}</div>`)
+ }
+ return dates.length?'<div class="date-tools">'+dates.join('')+'</div>':''
+}
+function reviewIndices(){
+ const start=review.page*reviewSize
+ if(review.subset)return review.subset.slice(start,start+reviewSize)
+ return Array.from({length:Math.min(reviewSize,review.rows.length-start)},(_,i)=>start+i)
+}
+function reviewLine(i){
+ const r=review.rows[i]
+ return `<div class="review ${r.selected?'':'skip'}" data-index="${i}">
+ <div class="reviewfields"><input type="checkbox" data-key="selected" aria-label="计入" ${r.selected?'checked':''}>
+ <input type="datetime-local" data-key="at" aria-label="时间" value="${E(r.at)}">
+ <select data-key="kind" aria-label="收支">${kindOpts(r.kind)}</select>
+ <input data-key="note" value="${E(r.note)}" maxlength="180" aria-label="说明" placeholder="说明">
+ <input data-key="amount" inputmode="decimal" value="${E(r.amount)}" aria-label="金额" placeholder="金额 ≥ 0">
+ <select data-key="label" aria-label="分类">${categoryOptions(r.kind,r.label)}</select></div>
+ <div class="hint sub"><span class="grow reason" title="${E(r.source)}">${E(reviewHint(r))}</span>
+ <label class="check"><input type="checkbox" data-key="learn" ${r.learn?'checked':''}>记住分类</label></div></div>`
+}
+function drawReview(){
+ const {rows,issues,ai,subset}=review
+ const pages=Math.max(1,Math.ceil((subset||rows).length/reviewSize))
+ review.page=Math.max(0,Math.min(pages-1,review.page))
+ const status=ai?`<div class="ai-status" id="aiStatus"><span role="status" class="grow"></span><progress aria-label="GPT 核对进度" hidden></progress>${btn('stopSuggest','停止，保留已有结果','','link')}${btn('retrySuggest','继续重试','','link')}</div>`:''
+ const summary=`<div class="review-summary flex"><span id="totals" class="grow"></span>${btn('unchecked',subset?'返回全部':'查看未选','','link')}${btn('all',subset?'选中这些':'全选','','link')}${btn('none',subset?'取消这些':'全不选','','link')}</div>`
+ const pager=pages<=1?'':`<div class="review-pages flex">${btn('reviewPage','','chevron-left','outline','aria-label="上一页" data-id="-1" '+(!review.page?'disabled':''))}<input id="reviewPage" type="number" aria-label="跳转到页" min="1" max="${pages}" value="${review.page+1}"> / ${pages} ${btn('reviewPage','','chevron-right','outline','aria-label="下一页" data-id="1" '+(review.page+1>=pages?'disabled':''))}</div>`
+ const warnings=issues.length?'<div class="alert">'+E(issues.join('\n'))+'</div>':''
+ const label=subset?'未选清单 · '+numberLabel(subset.length)+' 笔':'核对流水 · '+numberLabel(rows.length)+' 笔'
+ dialog(label,warnings+dateTools()+'<div class="review-head">'+status+summary+'</div>'+reviewIndices().map(reviewLine).join(''),pager+'<span id="exceed" class="grow sub danger"></span>'+btn('dismiss','取消','','outline')+modalButton('accept','确认入账'),true)
+ $('.inside').oninput=editReview
+ if($('#reviewPage')){
+  const jump=()=>{review.page=Number.parseInt(val('reviewPage'),10)-1||0;drawReview()}
+  $('#reviewPage').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();jump()}}
+  $('#reviewPage').onchange=jump
+ }
+ updateProgress();reviewTotals()
+}
+function editReview(e){
+ const key=e.target.dataset.key
+ if(!key){
+  if(e.target.id==='reviewYear')reviewTotals()
+  if(e.target.id==='undatedTerm')review.term=e.target.value
+  if(e.target.id==='fillDay')review.day=e.target.value
+  return
+ }
+ const box=e.target.closest('.review'),r=review.rows[box.dataset.index]
+ r[key]=e.target.type==='checkbox'?e.target.checked:e.target.value
+ if(key==='selected')r.touched=true
+ if(key==='at'){
+  r.second=0
+  delete r.inferredDate;delete r.missingDay;delete r.groupDate
+  r.why=r.why.filter(s=>!s.includes('只写了时段')&&!s.includes('推定年份')&&!s.startsWith('沿用日期行')&&s!=='日期无效')
+  if(!r.why.includes('手动填写日期'))r.why.unshift('手动填写日期')
+ }
+ if(['label','kind','note','learn'].includes(key))r.edited=true
+ if(key==='label'){
+  r.learn=true;box.querySelector('[data-key=learn]').checked=true
+  explainLabel(r,'手动分类')
+ }
+ if(key==='kind'||key==='note'&&!r.learn){
+  const suggestion=B.classify(r.note,r.kind,review.choices)
+  r.label=suggestion.label;explainLabel(r,suggestion.why)
+  box.querySelector('[data-key=label]').innerHTML=categoryOptions(r.kind,r.label)
+ }
+ box.querySelector('.reason').textContent=reviewHint(r)
+ box.classList.toggle('skip',!r.selected)
+ review.tally.update(r);reviewTotals()
+}
+function reviewTotals(){
+ const {invalid,selected,expense,income,warnings}=review.tally.read()
+ const skipped=review.rows.length-selected
+ const yearChanged=$('#reviewYear')&&Number(val('reviewYear'))!==review.year
+ $('#totals').textContent='已选 '+numberLabel(selected)+' 笔 · 未选 '+numberLabel(skipped)+' 笔　支出 '+B.money(expense)+'　收入 '+B.money(income)
+ $('[data-do=unchecked]').disabled=!review.subset&&!skipped
+ $('#exceed').textContent=yearChanged?'请先应用年份':invalid?invalid+' 笔信息不完整，请检查时间、说明和非负金额':warnings.join('　')
+ const accept=$('[data-do=accept]')
+ accept.disabled=!!(review.ai?.running||invalid||!selected||yearChanged)
+ accept.textContent=review.ai?.running?'等待分类…':'确认入账 '+numberLabel(selected)+' 笔'
+}
+async function reviewAction(action,id){
+ if(!review)return
+ if(action==='stopSuggest'){stopSuggestions(review);updateProgress();reviewTotals();return}
+ if(action==='retrySuggest')return runSuggestions(review)
+ if(action==='accept'){
+  if($('[data-do=accept]').disabled)return
+  if(review.revision!==state.revision)throw Error('账本已经改变，请重新核对')
+  const items=[]
+  for(const r of review.rows)if(r.selected){
+   const {at,second,kind,note,amount,label,learn,source}=r
+   items.push({at,second,kind,note,amount,label,learn,source})
+  }
+  const item=review
+  await flush()
+  if(review!==item)return
+  return change('add',{items,batch:true},'已入账 '+items.length+' 笔')
+ }
+ if(action!=='yearApply'&&$('#reviewYear')&&+val('reviewYear')!==review.year)throw Error('请先应用年份或还原原值')
+ if(action==='reviewPage')review.page+=Number(id)
+ if(action==='unchecked'){
+  if(review.subset)review.subset=null
+  else{
+   review.subset=[]
+   review.rows.forEach((r,i)=>{if(!r.selected)review.subset.push(i)})
+  }
+  review.page=0
+ }
+ if(action==='all'||action==='none'){
+  const select=r=>{r.selected=action==='all';r.touched=true}
+  if(review.subset)for(const i of review.subset)select(review.rows[i])
+  else review.rows.forEach(select)
+ }
+ if(action==='yearApply'){
+  const year=Number(val('reviewYear'))
+  Batch.year(review.rows,year,state.rows)
+  review.year=year
+ }
+ if(action==='bulkDate'){
+  Batch.fillDay(review.rows,val('undatedTerm'),val('fillDay'),state.rows)
+  review.day=''
+ }
+ if(['yearApply','bulkDate','all','none'].includes(action))review.tally=Batch.tally(review.rows,state.rows,state.limits)
+ drawReview()
+}

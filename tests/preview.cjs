@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const root='F:/UserData/Ledger',dir=path.join(root,'示例'),run=process.argv[2]
 if(!/^Run\d+$/.test(run))throw Error('Choose a test run')
-const views=[['home','整体概览','模拟数据 · 收支合计、聊天记账和最近流水'],['review','入账核对','逐笔调整时间、金额和分类，选择是否记住修正'],['list','流水明细','按时段、说明、分类或收支方向查找流水'],['budget','分类预算','每个大类、子类都能单独设置月度上限'],['over','超额提醒','同一笔支出触发的预算提醒会合并显示'],['report','收支报告','点右上方的交互报告，实际试用图表筛选'],['live','实时收支','滚动显示最近 5 分钟的收支'],['limits','输入限制','为当前账户设置文字、文件和解压上限'],['progress','更新校验','应用内检查与文件校验 · 安装前可以取消'],['installing','更新进度','增量安装留在主窗口，完成后自动重启'],['updates','更新日志','离线查看各版本新增功能和问题修复'],['logout','退出确认','取消后继续当前操作'],['login','账户登录','首次使用创建独立账户，示例数据不会写入正式账本']]
+const views=[['home','整体概览','模拟数据 · 收支合计、聊天记账和最近流水'],['formats','格式示例','复制本地记账示例、试算和下载模板'],['storage','本机存储','更改所有账户存档位置，最近 7 天最多成功迁移两次'],['wordReview','Word 长账单','分时段补日期、查看未选项和跳转页码'],['review','入账核对','逐笔调整时间、金额和分类，选择是否记住修正'],['list','流水明细','按时段、说明、分类或收支方向查找流水'],['budget','分类预算','每个大类、子类都能单独设置月度上限'],['over','超额提醒','同一笔支出触发的预算提醒会合并显示'],['report','收支报告','点右上方的交互报告，实际试用图表筛选'],['live','实时收支','滚动显示最近 5 分钟的收支'],['limits','输入限制','为当前账户设置文字、文件和解压上限'],['progress','更新校验','应用内检查与文件校验 · 安装前可以取消'],['installing','更新进度','增量安装留在主窗口，完成后自动重启'],['updates','更新日志','离线查看各版本新增功能和问题修复'],['logout','退出确认','取消后继续当前操作'],['login','账户登录','首次使用创建独立账户，示例数据不会写入正式账本']]
 const links=['示例-支出报告.html','示例-收支与差额报告.html']
 for(const file of links)assert.ok(fs.existsSync(path.join(dir,file)))
 const src=f=>'data:image/png;base64,'+fs.readFileSync(f).toString('base64')
@@ -14,4 +14,4 @@ ${views.map(([name,title,note],i)=>'<figure '+(i?'hidden':'')+'><img src="'+src(
 fs.writeFileSync(path.join(dir,'拾账界面预览.html'),html)
 assert.equal(html.match(/<figure /g).length,views.length)
 new (require('node:vm').Script)(html.split('<script>')[1].split('</script>')[0])
-console.log('Verified gallery, 12 views and both report links')
+console.log('Verified gallery,',views.length,'views and both report links')

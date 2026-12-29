@@ -16,7 +16,7 @@ const dateName=s=>s.slice(0,4)+' 年 '+Number(s.slice(5,7))+' 月 '+Number(s.sli
 const tag=(g,ic,color)=>`<span class="badge" title="${E(g)}" style="--tone:${color};--tint:${color}16">${icon(ic)}</span>`
 const modalButton=(action,title)=>btn(action,title,'','primary')
 let state,session,screen='home',tab='overview',unit='month',at=B.stamp(),from=at.slice(0,8)+'01',to=at.slice(0,10)
-let mode='out',activeReport='',q='',kind='',group='',page=0,sort='new',allTime=false,files=[],draft='',force='',timer,saving,pending=false
+let mode='out',activeReport='',q='',kind='',group='',page=0,sort='new',allTime=false,files=[],draft='',force='',intakeMode='',timer,saving,pending=false
 let past=[],future=[],setting='general',toastTimer,authMode='login',review=null,selectedId='',nextLiveChange=0,busyAI=false,closed=false
 const periodNames=[['live','实时'],['hour','小时'],['day','日'],['week','周'],['month','月'],['year','年'],['custom','自定义']]
 const pinned=()=>screen==='reports'&&activeReport&&state?.reports.find(r=>r.id===activeReport)
@@ -42,10 +42,11 @@ function dialog(title,body,actions='',wide=false){
  if(!dlg.open)dlg.showModal()
  dlg.querySelector('.inside').scrollTop=0
 }
-function dismiss(){dlg.close();dlg.replaceChildren();review=null}
+function dismiss(){stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
 function resetView(){
+ clearTimeout(timer);releaseEditor(false)
  screen='home';tab='overview';unit='month';at=B.stamp();from=at.slice(0,8)+'01';to=at.slice(0,10)
- mode='out';activeReport='';past=[];future=[];files=[];draft='';force='';review=null;selectedId='';setting='general';clearFilters()
+ mode='out';activeReport='';past=[];future=[];files=[];draft='';force='';intakeMode='';review=null;selectedId='';setting='general';clearFilters()
 }
 async function boot(){
  try{
@@ -103,7 +104,7 @@ function nav(){
  ${link('reports','收支报告','chart-no-axes-combined')}
  <small>管理</small>${btn('import','导入账单','folder-input')}${link('archive','总结历史','archive')}
  <div class="grow"></div>${link('settings','设置','sliders-horizontal')}${link('updates','更新日志','history','<span class="version">v'+E(state.version)+'</span>')}
- <div class="local"><span class="badge">${icon('hard-drive')}</span><div><b>本地存储</b><div class="sub">F 盘 · 加密账本</div></div></div>`
+ <div class="local"><span class="badge">${icon('hard-drive')}</span><div><b>本地存储</b><div class="sub">${E(state.workspace?.slice(0,1)||'F')} 盘 · 加密账本</div></div></div>`
  $('#account').innerHTML=btn('account',`<span class="avatar">${E(state.session.name[0])}</span><span class="clip">${E(state.session.name)}</span>${icon('chevron-down')}`,'','profile')
  $('#bell').innerHTML=btn('bell','','bell',state.reminder?'lit':'','title="记账提醒"')
  $('#upgrade').innerHTML=state.latest?btn('updates','新版本 '+E(state.latest.version),'arrow-up-circle'):''
@@ -166,6 +167,7 @@ function home(withInput=true){
 }
 function render(keep=false){
  if(!state)return
+ releaseEditor()
  if(unit==='live'&&!pinned()&&!busyAI&&['home','reports'].includes(screen)){
   at=B.precise()
   nextLiveChange=B.liveChange(state.rows,at)
@@ -174,7 +176,7 @@ function render(keep=false){
  nav()
  const pages={home,budget,reports,archive,settings,updates}
  main.innerHTML='<div class="wrap">'+pages[screen]()+'</div>'
- if($('#input'))wireInput()
+ if($('#composeEditor'))wireInput()
  if($('#list'))renderList()
  if($('.report'))Report.bind(main)
  icons()

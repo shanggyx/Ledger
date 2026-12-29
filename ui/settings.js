@@ -62,19 +62,14 @@ function settings(){
  ${row('修改金额、改变收支方向或删除时验证','撤回以上操作也需要验证。重复输入仅用于防止误操作。','<select id="verify">'+options([['password','登录密码'],['pin','独立数字码'],['repeat','重复输入金额']],p.verify)+'</select>')}
  <div class="stack" style="margin-top:14px"><div id="pinBox" ${p.verify!=='pin'?'hidden':''}>${field('设置独立数字码（6 至 12 位）','<input type="password" maxlength="12" inputmode="numeric" id="pin">')}</div>
  ${field('验证当前登录密码','<input id="guardPassword" type="password" autocomplete="off">')}</div><div class="actions">${btn('saveGuard','保存验证方式','shield-check','primary')}</div></section>`
- if(setting==='ai')content=`<section class="card"><h2>总结服务</h2>
- <p class="sub">默认本机统计。外部模型仅收到所选时段、分类、笔数和金额汇总。客户端需事先登录，API 密钥加密保存在此账户。模型名可按实际权限修改。</p>
- ${row('选择模型','本地 CLI 也可能由客户端转发至云端。','<select id="provider">'+options([['local','本机统计'],...state.providers.map(x=>[x.id,x.label])],p.provider)+'</select>'+btn('saveAI','使用此服务','','primary'))}
+ if(setting==='ai')content=`<section class="card"><h2>记账与总结</h2>
+ <p class="sub">已配置 GPT API 时默认使用该服务。可单独切换记账核对和总结方式。API 密钥加密保存在此账户，外部服务可能计费。</p>
+ ${row('记账核对','点击核对后分批发送去重的项目说明和收支方向。原附件、日期和金额字段不发送，提交前请检查说明中的个人信息。','<select id="intakeProvider" aria-label="默认记账核对服务">'+options(intakeChoices,p.intake||'gpt-api')+'</select>')}
+ ${row('收支总结','只发送时段、分类、笔数和金额汇总。客户端需事先登录，也可能转发至云端。','<select id="provider">'+options([['local','本机统计'],...state.providers.map(x=>[x.id,x.label])],p.provider)+'</select>'+btn('saveAI','保存选择','','primary'))}
  ${state.providers.map(x=>row(E(x.label),E(x.location||x.model)+' · '+E(x.env),'<span class="'+(x.ready?'green':'muted')+'">'+(x.ready?'已配置':'未检测到')+'</span>'+(x.id.endsWith('-api')?btn('apiKey','配置','','outline','data-id="'+x.id+'"'):btn('client','路径','','outline','data-id="'+x.id+'"')))).join('')}
  </section>`
  if(setting==='input')content=intakeSettings()
- if(setting==='storage')content=`<section class="card"><h2>本机存储</h2>
- ${row('加密账本与草稿',E(state.workspace),icon('hard-drive'))}
- ${row('备份建议','完全退出后备份整个 Workspace 文件夹。恢复时同时还原账户库和对应的 book 文件。原始附件只用于解析，不复制进账本。','')}
- ${row('已下载报告','报告包含明细，以明文保存。导出时可另选文件夹。',btn('reports','生成报告','','outline'))}
- ${row('支持导入','PDF 文字层、DOC、DOCX、ZIP、XLSX、CSV、TSV、TXT、MD、HTML、JSON、日志和公开 HTTPS 链接。每批最多 2,000 笔。单文件上限 '+InputLimits.get(p).single+' MB。',btn('inputCaps','输入限制','sliders-horizontal','outline'))}
- ${row('表格列名','推荐使用「日期、收支、说明、金额、分类」。金额单位为人民币元，负号不会被自动去除。','')}
- </section>`
+ if(setting==='storage')content=storageSettings()
  return heading('设置')+tabs(settingTabs,setting,'setting')+'<div class="settings">'+content+'</div>'
 }
 function account(){

@@ -1,8 +1,8 @@
 'use strict'
 const Book=(()=>{
  const groups=[
- ['餐饮','utensils','#ec7546','正餐:吃饭 早餐 早饭 午饭 午餐 晚饭 晚餐 夜宵 面馆 火锅 餐厅 食堂 快餐 麦当劳 肯德基 小吃 饭店 烧烤 餐饮 麻辣烫 拉面|外卖:外卖 饿了么 美团外卖|咖啡茶饮:咖啡 奶茶 茶饮 瑞幸 星巴克 蜜雪 饮料|生鲜零食:超市 买菜 菜场 水果 零食 生鲜 牛奶 面包'],
- ['居住','house','#8e78ce','房租:房租 租房 房贷|水电燃气:水费 电费 燃气 水电 煤气 暖气|物业维修:物业 维修 家政|网络通信:宽带 流量包 话费 手机费'],
+ ['餐饮','utensils','#ec7546','正餐:吃饭 早餐 早饭 午饭 午餐 晚饭 晚餐 夜宵 面馆 火锅 餐厅 食堂 快餐 麦当劳 肯德基 小吃 饭店 烧烤 餐饮 麻辣烫 拉面 米饭 盒饭 盖饭 馄饨 饺子 煎饼 包子 鸡腿 粉面 食堂饭 卤肉饭|外卖:外卖 饿了么 美团外卖|咖啡茶饮:咖啡 奶茶 茶饮 咖啡店 瑞幸 星巴克 蜜雪 饮料|生鲜零食:超市 买菜 菜场 水果 零食 生鲜 牛奶 面包 蛋糕 酸奶 饼干 方便面'],
+ ['居住','house','#8e78ce','房租:房租 租房 房贷|水电燃气:水费 电费 燃气 水电 煤气 暖气 热水 洗澡费|物业维修:物业 维修 家政|网络通信:宽带 流量包 话费 手机费'],
  ['出行','train-front','#488fe4','公共交通:公交 地铁 公交卡 交通卡 轻轨|打车骑行:打车 滴滴 网约车 出租车 单车 骑行|长途交通:高铁 火车票 机票 动车|用车:停车 加油 充电桩 洗车 油费 过路费'],
  ['学习科研','graduation-cap','#26a486','科研 API:科研api openaiapi api充值 api费用 api费 模型调用 token 硅基流动 deepseekapi api|AI 工具:chatgpt gptplus codex cursor claude gemini antigravity ai工具 copilot deepseek chatgptplus|算力与云服务:服务器 gpu 算力 autodl 云主机 云服务 阿里云 租卡|书刊课程:买书 课程 学费 书籍 书店 培训 教材 资料费|学术活动:论文 版面费 会议费 注册费 审稿'],
  ['购物','shopping-bag','#da9b34','服饰鞋包:衣服 服装 裤子 上衣 外套 鞋 袜 服饰 羽绒服|日用百货:纸巾 洗衣液 牙膏 日用 百货 家具|数码家电:电脑 键盘 显卡 显示器 耳机 家电 鼠标 手机壳|美妆护理:护肤 美妆 理发 洗发'],
@@ -17,13 +17,30 @@ const Book=(()=>{
  }))
  const cat=label=>categories.find(c=>c.label===label)
  const norm=s=>String(s).normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'')
+ function learned(rows){
+  const index=new Map()
+  for(const r of rows)if(r.learn){
+   const key=r.kind+'|'+norm(r.note)
+   if(!index.has(key))index.set(key,r)
+  }
+  return index
+ }
+ const scores=categories.map(c=>[c,c.words.map(w=>[w,w.length+(w.endsWith('api')?12:0)])])
  function classify(note,kind,rows=[]){
   const key=norm(note)
   kind=kind||(/工资|薪水|奖金|奖学金|补贴|报销|退款|退费|收入|收到|收款|入账|转入|返现|稿费|兼职/.test(key)&&!/支出|付给|发给|支付/.test(key)?'in':'out')
-  const memory=rows.find(r=>r.learn&&r.kind===kind&&norm(r.note)===key)
+  const memory=rows instanceof Map?rows.get(kind+'|'+key):rows.find(r=>r.learn&&r.kind===kind&&norm(r.note)===key)
   if(memory)return {kind,label:memory.label,why:'沿用你的修正'}
-  const matches=categories.filter(c=>c.kind===kind).map(c=>({c,score:Math.max(0,...c.words.filter(w=>key.includes(w)).map(w=>w.length+(w.endsWith('api')?12:0)))})).filter(x=>x.score).sort((a,b)=>b.score-a.score)
-  return {kind,label:matches[0]?.c.label||(kind==='in'?'其他收入':'待分类'),why:!matches.length?'未识别分类，请核对':matches[0].score===matches[1]?.score?'有多个可能分类，请核对':'关键词匹配'}
+  let score=0,best,tie=false
+  for(const [c,words] of scores){
+   if(c.kind!==kind)continue
+   for(const [word,weight] of words){
+    if(weight<score||!key.includes(word))continue
+    if(weight>score){score=weight;best=c;tie=false}
+    else if(best!==c)tie=true
+   }
+  }
+  return {kind,label:best?.label||(kind==='in'?'其他收入':'待分类'),why:!best?'未识别分类，请核对':tie?'有多个可能分类，请核对':'关键词匹配'}
  }
  function cents(s){
   s=String(s??'').trim()
@@ -99,11 +116,25 @@ const Book=(()=>{
   return Object.entries(limits).map(([label,limit])=>({label,limit,used:amounts.get(label)||0,month}))
  }
  function warnings(rows,limits,changed){
-  const over=[]
-  for(const month of new Set(changed.filter(r=>r.kind==='out').map(r=>r.at.slice(0,7)))){
-   const affected=new Set(changed.filter(r=>r.kind==='out'&&r.at.startsWith(month)).flatMap(r=>[r.label,cat(r.label).group]))
-   for(const x of budgets(rows,limits,month))if(affected.has(x.label)&&x.used>x.limit)over.push(month+' · '+x.label+' 超出 '+money(x.used-x.limit))
+  const names=Object.keys(limits)
+  if(!names.length)return []
+  const months=new Map()
+  for(const r of changed)if(r.kind==='out'){
+   const month=r.at.slice(0,7)
+   if(!months.has(month))months.set(month,new Map())
+   const m=months.get(month)
+   for(const label of [r.label,cat(r.label).group])if(Object.hasOwn(limits,label))m.set(label,0)
   }
+  for(const r of rows)if(r.kind==='out'){
+   const m=months.get(r.at.slice(0,7))
+   if(!m?.size)continue
+   const group=cat(r.label).group
+   if(m.has(r.label))m.set(r.label,m.get(r.label)+r.amount)
+   if(group!==r.label&&m.has(group))m.set(group,m.get(group)+r.amount)
+  }
+  const over=[]
+  for(const [month,m] of months)for(const label of names)if(m.get(label)>limits[label])
+   over.push(month+' · '+label+' 超出 '+money(m.get(label)-limits[label]))
   return over
  }
  function report(rows,span,mode,now=stamp()){
@@ -142,6 +173,6 @@ const Book=(()=>{
   if(!['day','week','month'].includes(freq))return null
   return period(freq,shift(now,freq,-1))
  }
- return {groups,categories,cat,norm,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgets,warnings,report,autoSpan}
+ return {groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgets,warnings,report,autoSpan}
 })()
 if(typeof module!=='undefined')module.exports=Book

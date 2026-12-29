@@ -6,45 +6,39 @@ function dataSize(bytes){
  if(bytes<InputLimits.MB)return +(bytes/1024).toFixed(1)+' KB'
  return +(bytes/InputLimits.MB).toFixed(2)+' MB'
 }
-function inputMeter(){
- const el=$('#meter')
- if(!el)return
- const limits=InputLimits.get(state.prefs)
- const u=InputLimits.usage(draft,files)
- const counts=numberLabel(u.chars)+' / '+numberLabel(limits.chars)+' 字符'
- const totals='附件与链接 '+u.count+' / '+limits.count+'　'+dataSize(u.bytes)+' / '+limits.total+' MB'
- const title='输入限制 · 单文件 '+limits.single+' MB，文件与链接共 '+limits.count+' 个，每批合计 '+limits.total+' MB。点击调整。'
- el.title=title;el.setAttribute('aria-label',title+' '+counts+' '+totals)
- $('#chatUsage').textContent=counts
- $('#fileUsage').textContent=totals+(u.links?' · '+u.links+' 个链接待下载':'')
- el.classList.toggle('near',u.chars>=limits.chars*.9||u.count>=limits.count*.9||u.bytes>=limits.total*InputLimits.MB*.9)
- const invalid=u.count>limits.count||u.chars>limits.chars||u.bytes>limits.total*InputLimits.MB||files.some(f=>f.size>limits.single*InputLimits.MB)
- $('.send').disabled=pending||invalid||!draft.trim()&&!files.length
- $('#composeIssue').textContent=invalid?'已超过当前上限，请减少输入或调整限制。':''
+let draftEditor
+const currentDraft=()=>draftEditor?draftEditor.read():draft
+function releaseEditor(keep=true){
+ if(!draftEditor)return
+ if(keep)draft=draftEditor.read()
+ draftEditor.destroy()
+ draftEditor=null
 }
-function updateDraft(area){
- const next=area.value,limits=InputLimits.get(state.prefs)
- try{InputLimits.assertText(next,limits)}
- catch(e){
-  const cursor=area.selectionStart
-  area.value=draft;area.setSelectionRange(Math.min(cursor,draft.length),Math.min(cursor,draft.length))
-  toast(e.message+' 已保留原输入。');inputMeter();return
- }
- draft=next;inputMeter()
+function saveSoon(){
  clearTimeout(timer)
- timer=setTimeout(()=>flush().catch(error),500)
+ timer=setTimeout(()=>{
+  if(draftEditor?.composing)saveSoon()
+  else flush().catch(error)
+ },500)
 }
-function validatePaste(area,e){
- const data=e.clipboardData
- if(data?.files?.length){e.preventDefault();attach(data.files);return}
- const text=data?.getData('text/plain')
- if(!text)return
+function inputMeter(stats=draftEditor?.stats()){
+ const el=$('#meter')
+ if(!el||!stats)return
  const limits=InputLimits.get(state.prefs)
- try{
-  if(text.length>limits.chars*3)throw Error('聊天框最多 '+numberLabel(limits.chars)+' 个字符，请分批粘贴。')
-  const combined=area.value.slice(0,area.selectionStart)+text.replace(/\r\n?/g,'\n')+area.value.slice(area.selectionEnd)
-  InputLimits.assertText(combined,limits)
- }catch(err){e.preventDefault();toast(err.message+' 未粘贴，原输入已保留。')}
+ const {chars,links,nonempty}=stats
+ const bytes=files.reduce((sum,f)=>sum+f.size,0),count=files.length+links
+ const counts=numberLabel(chars)+' / '+numberLabel(limits.chars)+' 字符'
+ const totals='附件与链接 '+count+' / '+limits.count+'　'+dataSize(bytes)+' / '+limits.total+' MB'
+ const title='每批最多 '+numberLabel(InputLimits.rows)+' 条候选流水，独立日期行不计入。单个附件 '+limits.single+' MB。点击调整输入限制。'
+ if(el.title!==title)el.title=title
+ const setText=(target,value)=>{if(target.textContent!==value)target.textContent=value}
+ setText($('#chatUsage'),counts)
+ setText($('#fileUsage'),totals+(links?' · '+links+' 个链接待下载':''))
+ el.classList.toggle('near',chars>=limits.chars*.9||count>=limits.count*.9||bytes>=limits.total*InputLimits.MB*.9)
+ const invalid=count>limits.count||chars>limits.chars||bytes>limits.total*InputLimits.MB||files.some(f=>f.size>limits.single*InputLimits.MB)
+ const button=$('.send'),locked=pending||invalid||!nonempty&&!files.length
+ if(button.disabled!==locked)button.disabled=locked
+ setText($('#composeIssue'),invalid?'已超过当前上限，请减少输入或调整限制。':'')
 }
 function intakeSettings(){
  const limits=InputLimits.get(state.prefs)
@@ -55,7 +49,7 @@ function intakeSettings(){
  return `<section class="card caps"><div class="cardhead"><h2 class="grow">输入限制</h2>${btn('defaultCaps','填入默认值','rotate-ccw','link')}</div>
  <p class="sub">仅对当前账户生效。更改后点击保存，已有草稿和附件不会被截断。</p>
  <div class="cap-grid">${['chars','count','single','total'].map(control).join('')}</div>
- <p class="sub">文件与独占一行的链接共用数量和大小额度，按实际字节计算。每批最多 ${numberLabel(InputLimits.rows)} 笔，每笔说明最长 180 字。聊天框的换行也占 1 个字符。</p>
+ <p class="sub">文件与独占一行的链接共用数量和大小额度，按实际字节计算。聊天框按字符计数，换行占 1 个字符。日期可以单独占行，下面的流水沿用该日期。所有来源合计最多 ${numberLabel(InputLimits.rows)} 条候选流水，每笔说明最长 180 字。</p>
  <h3>压缩文件与办公文档</h3><div class="cap-grid">${['members','expanded'].map(control).join('')}</div>
  <p class="sub">ZIP、DOCX、XLSX 共用解压额度。单个解压条目不超过 20 MB，也受单文件上限约束。ZIP 支持 3 层嵌套。1 MB 按 1,048,576 字节计算。</p>
  <div class="actions">${btn('saveCaps','保存输入限制','check','primary')}</div></section>`
@@ -63,7 +57,7 @@ function intakeSettings(){
 async function saveInputCaps(){
  const values=Object.fromEntries(Object.keys(InputLimits.fields).map(k=>[k,Number(val('cap-'+k))]))
  const caps=InputLimits.validate(values)
- try{InputLimits.assertBatch(draft,files,caps)}catch(e){throw Error('当前草稿或附件超出新上限。请先处理后再保存。'+e.message)}
+ try{InputLimits.assertBatch(currentDraft(),files,caps)}catch(e){throw Error('当前草稿或附件超出新上限。请先处理后再保存。'+e.message)}
  await flush()
  await change('inputCaps',{caps},'输入限制已保存')
 }
