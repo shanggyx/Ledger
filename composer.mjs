@@ -1,6 +1,6 @@
 // The editor is bundled locally. No external scripts, services, plugins or language modes.
-import {EditorState,Transaction} from '@codemirror/state'
-import {EditorView,keymap,placeholder} from '@codemirror/view'
+import {EditorState,Transaction,StateField} from '@codemirror/state'
+import {EditorView,keymap,placeholder,WidgetType,Decoration} from '@codemirror/view'
 import {history,historyKeymap,standardKeymap} from '@codemirror/commands'
 
 function measure(text){
@@ -38,6 +38,76 @@ function delta(tr,previous){
  const minus=countLines(old,removed),plus=countLines(doc,added)
  return {chars,links:previous.links-minus.links+plus.links,nonempty:previous.nonempty-minus.nonempty+plus.nonempty}
 }
+
+/* Chromium can spend hundreds of milliseconds laying out a single very long
+ * editable line after a caret jump. Zero-height CodeMirror block widgets give
+ * it shorter visual lines without adding characters to a bill, URL or clipboard.
+ * Keep existing boundaries when editing so typing doesn't redraw the suffix. */
+const splitSize=960,wrapAt=4096
+const graphemes=new Intl.Segmenter('zh',{granularity:'grapheme'})
+class VisualBreak extends WidgetType{
+ get estimatedHeight(){return 0}
+ toDOM(){
+  const el=document.createElement('div')
+  el.className='cm-visual-split'
+  el.style.cssText='height:0;overflow:hidden;pointer-events:none'
+  el.setAttribute('aria-hidden','true')
+  return el
+ }
+}
+// Anchor before the following visual segment. The opposite side can cause
+// Chromium to duplicate text during an IME composition next to the break.
+const splitDecoration=Decoration.widget({widget:new VisualBreak(),block:true,side:-1})
+function splitLongLines(doc,ranges,previous=Decoration.none){
+ const points=[],spans=[]
+ for(const [first,last] of ranges){
+  let from=doc.line(first).from
+  spans.push([from,doc.line(last).to])
+  for(const text of doc.iterLines(first,last+1)){
+   if(text.length>=wrapAt){
+    const clusters=graphemes.segment(text)
+    for(let offset=splitSize;offset<text.length-128;offset+=splitSize){
+     const p=from+clusters.containing(offset).index
+     if(p>from&&(!points.length||points.at(-1).from<p))points.push(splitDecoration.range(p))
+    }
+   }
+   from+=text.length+1
+  }
+ }
+ if(!previous.size)return points.length?Decoration.set(points):Decoration.none
+ return previous.update({filterFrom:spans[0][0],filterTo:spans.at(-1)[1],
+  filter:p=>!spans.some(([from,to])=>from<=p&&p<=to),add:points})
+}
+const longLineBreaks=StateField.define({
+ create:({doc})=>doc.length<wrapAt?Decoration.none:splitLongLines(doc,[[1,doc.lines]]),
+ update:(value,tr)=>{
+  if(!tr.docChanged)return value
+  if(tr.isUserEvent('input.type.compose'))return value.map(tr.changes)
+  const doc=tr.newDoc,old=tr.startState.doc
+  if(doc.length<wrapAt)return Decoration.none
+  const mapped=value.map(tr.changes),ranges=[]
+  tr.changes.iterChangedRanges((a,b,c,d)=>{
+   const line=doc.lineAt(c),prior=old.lineAt(a)
+   // Splitting, joining, or pasting several lines also affects both ends.
+   if(d>line.to||b>prior.to){extend(ranges,doc,c,d);return}
+   if(line.length<wrapAt&&prior.length<wrapAt)return
+   let rebuild=line.length<wrapAt||d-c>splitSize/2||b-a>splitSize/2
+   if(!rebuild){
+    let left=line.from,right=line.to
+    mapped.between(Math.max(left,c-2*splitSize),Math.min(right,d+2*splitSize),pos=>{
+     if(pos<=c)left=Math.max(left,pos)
+     if(pos>=d)right=Math.min(right,pos)
+     if(pos>=c-3&&pos<=d+3)rebuild=true // a grapheme can now span a break
+    })
+    if(right-left>splitSize*1.8)rebuild=true
+   }
+   if(rebuild)extend(ranges,doc,c,d)
+  })
+  return ranges.length?splitLongLines(doc,ranges,mapped):mapped
+ },
+ provide:field=>EditorView.decorations.from(field)
+})
+
 export function mount(parent,config){
  const cache=new WeakMap()
  function inspect(doc){
@@ -90,7 +160,7 @@ export function mount(parent,config){
  const view=new EditorView({
   parent,doc:config.text,
   extensions:[
-   EditorView.lineWrapping,
+   EditorView.lineWrapping,longLineBreaks,
    EditorView.contentAttributes.of({id:'input',role:'textbox','aria-label':'记账内容','aria-multiline':'true',spellcheck:'false',autocapitalize:'off',autocomplete:'off',autocorrect:'off'}),
    placeholder(config.hint),sizeFilter,handlers,
    history({minDepth:40,newGroupDelay:500}),

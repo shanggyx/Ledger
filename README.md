@@ -1,6 +1,6 @@
 # 拾账 Ledger
 
-Windows x64 个人记账应用，当前版本 **v0.1.15**。在一个输入框中录入收支、导入账单，按时间查看明细、跟踪分类预算并导出可交互的报告。每个账户使用独立的本机账本。
+Windows x64 个人记账应用，当前版本 **v0.1.16**。在一个输入框中录入收支、导入账单，按时间查看明细、跟踪分类预算并导出可交互的报告。每个账户使用独立的本机账本。
 
 [下载 Windows 版本](https://github.com/shanggyx/Ledger/releases/latest) · [所有发布](https://github.com/shanggyx/Ledger/releases) · [应用内历次更新记录](ui/releases.js)
 
@@ -10,11 +10,11 @@ Windows x64 个人记账应用，当前版本 **v0.1.15**。在一个输入框�
 
 | 使用情况 | 选择的文件 |
 | --- | --- |
-| 首次安装，或运行时不兼容 | `Ledger-Setup-0.1.15-x64.exe` |
-| 从 v0.1.11 安装版升级，运行时未改动 | `Ledger-Update-0.1.15-x64.exe` |
-| 仅需解压运行 | `Ledger-0.1.15-portable-x64.zip`，解压后启动 `Ledger-win-x64\Ledger.exe` |
+| 首次安装，或运行时不兼容 | `Ledger-Setup-0.1.16-x64.exe` |
+| 从 v0.1.11 安装版升级，运行时未改动 | `Ledger-Update-0.1.16-x64.exe` |
+| 仅需解压运行 | `Ledger-0.1.16-portable-x64.zip`，解压后启动 `Ledger-win-x64\Ledger.exe` |
 
-从 v0.1.11 升级，点击右上角「更新至 v0.1.15」，或在「更新日志 → 检查更新」中点击「更新并重启」。更早的版本可保存草稿并退出后使用完整安装包。便携版共用同一存档位置设置，请将新版压缩包解压到新目录。
+从 v0.1.11 升级，点击右上角「更新至 v0.1.16」，或在「更新日志 → 检查更新」中点击「更新并重启」。更早的版本可保存草稿并退出后使用完整安装包。便携版共用同一存档位置设置，请将新版压缩包解压到新目录。
 
 ## 界面预览
 
@@ -200,6 +200,8 @@ npm test
 node tests/start.cjs
 npm start
 ```
+
+很长的单行文字会分段显示，复制、保存和识别时保留原文和实际换行。设置 `LEDGER_SCENARIO=tests/long-lines.cjs` 后运行 `node tests/typing.cjs` 可检查中文输入、跨段选择、复制、粘贴、删除和撤销。
 
 记账框使用 [CodeMirror](https://github.com/codemirror/view) 按可见区域渲染，本地打包依赖并附带第三方许可。`npm run bundle` 可单独构建编辑器。隐藏窗口下可运行 `node tests/typing.cjs` 测试输入，设置 `LEDGER_SCENARIO=tests/composition.cjs` 可测试中文输入法与草稿一致性。
 
