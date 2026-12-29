@@ -43,3 +43,24 @@
 .caps h3{border-top:1px solid var(--line);margin:18px 0 10px;padding-top:16px}
 .caps .sub{line-height:1.75}.caps .actions{margin-top:18px}
 @media(max-width:1120px){.compose .input-help .muted{display:none}.caps .cap-grid{gap:14px}}
+
+/* Model service settings */
+#panel:has(#apiEditor,#clientEditor){width:min(570px,94vw)}
+#apiEditor,#clientEditor{grid-template-columns:minmax(0,1fr)}
+.provider-input{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:9px;align-items:stretch}
+.provider-input button{min-width:104px}
+.provider-heading,.provider-mode{display:flex;align-items:center;gap:10px}
+.provider-heading{justify-content:space-between}
+.provider-heading .link{font-size:12px;padding:2px 0}
+.provider-mode{margin-top:2px;line-height:1.5}
+.provider-mode #urlMode{font-size:12px;width:auto;flex:none;padding:4px 7px}
+#apiUrl:read-only{background:#f6f6f4;border-color:var(--line);color:#545652}
+#toggleUrl[aria-pressed=true]{color:#16795d;background:#f2f9f6;border-color:#d1e6dd}
+#clientEditor .sub,#apiEditor .sub{line-height:1.65;margin:0}
+.provider-preview{padding:10px 13px;border-radius:10px;background:#f7f7f5;line-height:1.6}
+.provider-preview span{font-size:12px;color:var(--muted)}
+.provider-preview div,.api-target{overflow-wrap:anywhere;user-select:text;font-size:13px}
+#endpoint.invalid{color:#b63d20}
+#apiEditor #apiKeyHelp{margin-top:-6px}
+#sensitive .confirm-content>div{min-width:0}
+#sensitive .confirm-content p{max-height:48vh;overflow:auto;user-select:text}

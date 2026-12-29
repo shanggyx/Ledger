@@ -216,6 +216,16 @@ module.exports=async({win,wc,dir,run,state,version})=>{
  const boot=new Promise(resolve=>ipcMain.once('page-ready',resolve))
  wc.reload();await boot
  await wait("!!$('#savedOrganization')&&!$('#savedOrganization').hidden")
+ // Moving to a relay with the same provider and model still requires preview.
+ providers[0].destination='https://relay.example/team/v1/chat/completions'
+ await choose('gpt-api')
+ await press('organizeResume');await wait("!!$('.org-preview')")
+ await contains('#organizer','请求地址已更改')
+ await contains('#organizer',providers[0].destination)
+ await contains('#aiHint','relay.example')
+ await shot('model-route')
+ a.equal(sent.length,15)
+ await escape();await wait('!dlg.open')
  await choose('codex')
  await press('organizeResume');await wait("!!$('.org-preview')")
  await contains('#organizer','上次使用 GPT API（gpt-4.1-mini）')

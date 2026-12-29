@@ -5,9 +5,10 @@ function intakeService(){
 }
 // API model ids are validated by the main process. A CLI decides its own
 // model at invocation time, so only its client name is authoritative here.
-function modelName({label,service,model}){
+function modelName({label,service,model,destination}){
  const name=label||service||'所选服务'
- return model&&name.endsWith(' API')?name+'（'+model+'）':name
+ const title=model&&name.endsWith(' API')?name+'（'+model+'）':name
+ return destination?title+' · '+new URL(destination).host:title
 }
 function intakeHint(){
  const el=$('#aiHint')

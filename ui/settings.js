@@ -66,7 +66,7 @@ function settings(){
  ${row('收支总结','记账分类和总结共用这项选择。选「本机统计」即可在本机完成两项操作。','<select id="provider" aria-label="收支总结">'+options([['local','本机统计'],...state.providers.map(x=>[x.id,x.label])],p.provider)+'</select>'+btn('saveAI','保存选择','','primary'))}
  ${p.needsModelSave?'<p class="alert">已保留旧版的总结服务。重新保存选择前，记账分类只在本机进行。</p>':''}
  <p class="sub model-note">使用外部服务时，分类只发送去重后的项目说明和收支方向，总结只发送时段和分类汇总。单独使用「AI 整理」并确认后，会发送预览中的账单文字，含日期与金额。原文件留在本机，请先检查说明中的个人信息。密钥加密保存在当前账户，外部服务可能计费。</p>
- ${state.providers.map(x=>row(E(x.label),E(x.location||x.model)+' · '+E(x.env),'<span class="'+(x.ready?'green':'muted')+'">'+(x.ready?'已配置':'未检测到')+'</span>'+(x.id.endsWith('-api')?btn('apiKey','配置','','outline','data-id="'+x.id+'"'):btn('client','路径','','outline','data-id="'+x.id+'"')))).join('')}
+ ${state.providers.map(x=>row(E(x.label),ProviderSettings.note(x),'<span class="'+(x.ready?'green':'muted')+'">'+(x.ready?'已配置':'未检测到')+'</span>'+(x.id.endsWith('-api')?btn('apiKey','配置','','outline','data-id="'+x.id+'"'):btn('client','路径','','outline','data-id="'+x.id+'"')))).join('')}
  </section>`
  if(setting==='input')content=intakeSettings()
  if(setting==='storage')content=storageSettings()
@@ -101,8 +101,4 @@ async function accountSubmit(action){
   await send('updateProfile',{confirmed:true,name:state.session.name,password:val('oldPass'),newPassword:val('newPass')})
  }
  dismiss();await boot();toast('账户设置已保存')
-}
-function apiKey(id){
- const p=state.providers.find(x=>x.id===id)
- dialog(p.label,'<div class="stack">'+field('模型名称','<input id="model" value="'+E(p.model)+'">')+field('API 密钥','<input id="secret" autocomplete="off" type="password" placeholder="请输入完整密钥">')+'<p class="sub">保存在本账户加密账本。清除后如存在系统环境变量，将使用该环境变量。</p></div>',(p.temporary?btn('clearKey','清除密钥','','danger','data-id="'+id+'"'):'')+btn('saveKey','保存密钥','','primary','data-id="'+id+'"'))
 }

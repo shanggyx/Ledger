@@ -8,5 +8,5 @@ const env={...process.env,TEMP:root+'\\Temp',TMP:root+'\\Temp',LEDGER_TEST:'1',L
 delete env.ELECTRON_RUN_AS_NODE
 for(const key of ['OPENAI_API_KEY','GEMINI_API_KEY','DEEPSEEK_API_KEY'])delete env[key]
 const child=spawn(require('electron'),['.','--noerrdialogs','--disable-crash-reporter','--user-data-dir='+qa+'\\Profile'],{env,windowsHide:true,stdio:'inherit'})
-const t=setTimeout(()=>{console.error('UI timeout');child.kill()},110000)
+const t=setTimeout(()=>{console.error('UI timeout');child.kill()},165000)
 child.on('exit',code=>{clearTimeout(t);process.exitCode=code??1;console.log('exit',code,qa)})

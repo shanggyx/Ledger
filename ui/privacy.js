@@ -40,11 +40,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)maskSecrets
 // A separate modal preserves a partially completed form when the user cancels.
 const confirmation=document.querySelector('#sensitive')
 let finishConfirmation
-function askAgain(title,message,accept,destructive=true,keep='取消'){
+function askAgain(title,message,accept,destructive=true,keep='取消',symbol=''){
  if(confirmation.open)return Promise.resolve(false)
  maskSecrets()
  const keepPrimary=!destructive&&keep!=='取消'
- confirmation.innerHTML=`<div class="confirm-content"><span class="badge">${icon(destructive?'shield-alert':keep==='取消'?'log-out':'circle-pause')}</span><div><h2 id="sensitiveTitle">${E(title)}</h2><p id="sensitiveBody">${E(message)}</p></div></div>
+ confirmation.innerHTML=`<div class="confirm-content"><span class="badge">${icon(symbol||(destructive?'shield-alert':keep==='取消'?'log-out':'circle-pause'))}</span><div><h2 id="sensitiveTitle">${E(title)}</h2><p id="sensitiveBody">${E(message)}</p></div></div>
  <div class="actions"><button type="button" id="keep" autofocus class="${keepPrimary?'primary':'outline'}">${E(keep)}</button><button type="button" id="proceed" class="${keepPrimary?'outline':'primary'} ${destructive?'danger-confirm':''}">${E(accept)}</button></div>`
  icons()
  return new Promise(resolve=>{

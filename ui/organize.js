@@ -52,7 +52,7 @@ const Organizer=(()=>{
  }
  function unchanged(t){
   const info=serviceFor(intakeService())
-  return info?.id===t.provider&&info.model===t.model&&info.ready&&currentDraft()===t.input&&
+  return info?.id===t.provider&&info.model===t.model&&(info.destination||'')===t.destination&&info.ready&&currentDraft()===t.input&&
    force===t.originalDirection&&t.files.length===files.length&&t.files.every((f,i)=>f===files[i])
  }
  function display(title,body,actions='',back='取消'){
@@ -89,7 +89,7 @@ const Organizer=(()=>{
    InputLimits.assertBatch(input,files,InputLimits.get(state.prefs))
   }
   const t=active={input,files:files.slice(),originalDirection:force,direction:resume?saved.force:force,provider,
-   service:finished?'':modelName(info),model:info?.model,cli:!provider.endsWith('-api'),
+   service:finished?'':modelName(info),model:info?.model,destination:info?.destination||'',cli:!provider.endsWith('-api'),
    phase:'loading',generation:state.session.generation,returning:resume,done:0,count:0}
   banner()
   display('AI 整理账单','<p role="status">'+(resume?'正在本机读取加密进度…':'正在本机提取可读文字，尚未发送给模型…')+'</p>')
@@ -101,7 +101,7 @@ const Organizer=(()=>{
     if(page.finished){completed(t,page);return}
    }
    Object.assign(t,{id:page.id,batches:page.batches,done:page.done||0,count:page.count||0,phase:'preview'})
-   if(immediate&&saved.provider===provider&&saved.model===t.model&&!saved.flight&&page.done===saved.done)return run()
+   if(immediate&&saved.provider===provider&&saved.model===t.model&&(saved.destination||'')===t.destination&&!saved.flight&&page.done===saved.done)return run()
    show(t,page)
   }catch(e){
    if(!current(t))return
@@ -115,12 +115,17 @@ const Organizer=(()=>{
   const preview=[...context.map(s=>'上文　'+s),...lines.map(r=>r.text)].join('\n')
   const controls=batches-t.done<=1?'':btn('organizePage','','chevron-left','outline','aria-label="上一批" data-id="-1" '+(index>t.done?'':'disabled'))+btn('organizePage','','chevron-right','outline','aria-label="下一批" data-id="1" '+(index+1<batches?'':'disabled'))
   const last=state.organization
+  const rerouted=last&&(last.destination||'')!==t.destination
   const different=last&&(last.provider!==t.provider||last.model!==t.model)
-  const changed=different?'<div class="alert">上次使用 '+E(modelName(last))+'。确认后将改用 '+E(t.service)+' 整理剩余批次。</div>':''
+  const target=t.destination||(rerouted&&!t.cli?ApiAddress.resolve(t.provider).endpoint:'')
+  const notice=different?'上次使用 '+modelName(last)+'。确认后将改用 '+t.service+' 整理剩余批次。':
+   rerouted?'请求地址已更改。上次使用'+(last.destination?' '+last.destination:'官方地址')+'，请确认本次的接收地址。':''
+  const changed=notice?'<div class="alert">'+E(notice)+'</div>':''
   const intro=t.returning?'从第 '+(t.done+1)+' 批继续，已完成的 '+t.done+' 批不会重发。':'缺失信息会分组询问，核对后才入账。'
   const risk=last?.flight?'上次请求未确认完成，重新发送第 '+(t.done+1)+' 批可能重复计费。':''
   t.index=index
   display(t.returning?'继续上次整理':'AI 整理账单',`<p>将由 <b>${E(t.service)}</b> 提取日期、说明、金额和分类，${where}。${intro}</p>
+   ${target?'<div class="sub api-target">实际请求地址　'+E(target)+'</div>':''}
    ${changed}${risk?'<div class="alert">'+risk+'</div>':''}
    <div class="sub">确认后将发送${t.returning?'剩余':'全部'} ${numberLabel(batches-t.done)} 批账单文字，含日期和金额，${t.cli?'客户端可能转发至云端并计费':'可能计费'}。已遮盖部分敏感信息，请检查预览。原文件和文件名留在本机。</div>
    ${issues.length?'<div class="alert">'+E(issues.join('\n'))+'</div>':''}
@@ -180,7 +185,7 @@ const Organizer=(()=>{
   try{
    while(current(t)&&t.phase==='running'){
     status(t)
-    const result=await send('organize',{id:t.id,confirmed:true,model:t.model})
+    const result=await send('organize',{id:t.id,confirmed:true,model:t.model,destination:t.destination})
     if(!current(t)||result.id!==t.id)return
     t.done=result.done;t.count=result.count
     if(result.saved){

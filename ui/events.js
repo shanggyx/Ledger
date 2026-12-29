@@ -137,25 +137,13 @@ async function click(action,id,button){
   localOnce=false;intakeHint()
   return
  }
- if(action==='client'){
-  const item=state.providers.find(p=>p.id===id)
-  return dialog(item.label+' 路径','<div class="stack">'+field('本机可信 CLI 文件的完整路径','<input id="clientPath" value="'+E(item.custom)+'" placeholder="留空自动检测">')+'<p class="sub">仅填写命令行程序的 EXE 文件路径，不含参数。Cursor、Gemini、Antigravity 也支持 Node.js 脚本入口。请勿填写图形客户端。</p></div>',btn('dismiss','取消','','outline')+btn('saveClient','保存路径','','primary','data-id="'+id+'"'))
- }
- if(action==='saveClient'){
-  const client=state.providers.find(p=>p.id===id),location=val('clientPath').trim()
-  const removing=!!client.custom&&client.custom!==location
-  if(removing&&!await askAgain('更改已保存的客户端路径？',client.label+' 原有的手动路径会被移除。不会删除电脑上的程序。',location?'替换路径':'清除路径'))return
-  return change('client',{id,location,confirmed:removing},'已更新客户端路径')
- }
- if(action==='apiKey')return apiKey(id)
- if(action==='saveKey'||action==='clearKey'){
-  const clear=action==='clearKey',provider=state.providers.find(p=>p.id===id)
-  const verb=clear?'清除':'替换'
-  if(!clear&&!val('secret').trim())throw Error('请输入完整密钥')
-  const sensitive=clear||provider.temporary
-  if(sensitive&&!await askAgain(verb+' '+provider.label+' 密钥？','此账户保存的原密钥将无法恢复。不会撤销服务商处的密钥，也不改动系统环境变量。'+(clear?'如环境变量中仍有密钥，将继续使用该密钥。':''),verb+'密钥'))return
-  return change('key',{id,key:clear?'':val('secret'),model:val('model'),clear,confirmed:!!sensitive},clear?'已清除保存的密钥':'模型配置已更新')
- }
+ if(action==='client')return ProviderSettings.client(id)
+ if(action==='clientChoose')return ProviderSettings.pick(id)
+ if(action==='saveClient')return ProviderSettings.saveClient(id)
+ if(action==='apiKey')return ProviderSettings.apiKey(id)
+ if(action==='toggleUrl')return ProviderSettings.toggle()
+ if(action==='resetUrl')return ProviderSettings.reset()
+ if(action==='saveKey'||action==='clearKey')return ProviderSettings.saveKey(id,action==='clearKey')
  if(action==='check')return beginUpdate(false)
  if(action==='quickUpdate'||action==='installNow')return startUpgrade(action,id)
 }

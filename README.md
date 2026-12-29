@@ -1,6 +1,6 @@
 # 拾账 Ledger
 
-Windows x64 个人记账应用，当前版本 **v0.1.16**。在一个输入框中录入收支、导入账单，按时间查看明细、跟踪分类预算并导出可交互的报告。每个账户使用独立的本机账本。
+Windows x64 个人记账应用，当前版本 **v0.1.17**。在一个输入框中录入收支、导入账单，按时间查看明细、跟踪分类预算并导出可交互的报告。每个账户使用独立的本机账本。
 
 [下载 Windows 版本](https://github.com/shanggyx/Ledger/releases/latest) · [所有发布](https://github.com/shanggyx/Ledger/releases) · [应用内历次更新记录](ui/releases.js)
 
@@ -10,11 +10,11 @@ Windows x64 个人记账应用，当前版本 **v0.1.16**。在一个输入框�
 
 | 使用情况 | 选择的文件 |
 | --- | --- |
-| 首次安装，或运行时不兼容 | `Ledger-Setup-0.1.16-x64.exe` |
-| 从 v0.1.11 安装版升级，运行时未改动 | `Ledger-Update-0.1.16-x64.exe` |
-| 仅需解压运行 | `Ledger-0.1.16-portable-x64.zip`，解压后启动 `Ledger-win-x64\Ledger.exe` |
+| 首次安装，或运行时不兼容 | `Ledger-Setup-0.1.17-x64.exe` |
+| 从 v0.1.16 安装版升级，运行时未改动 | `Ledger-Update-0.1.17-x64.exe` |
+| 仅需解压运行 | `Ledger-0.1.17-portable-x64.zip`，解压后启动 `Ledger-win-x64\Ledger.exe` |
 
-从 v0.1.11 升级，点击右上角「更新至 v0.1.16」，或在「更新日志 → 检查更新」中点击「更新并重启」。更早的版本可保存草稿并退出后使用完整安装包。便携版共用同一存档位置设置，请将新版压缩包解压到新目录。
+从 v0.1.16 升级，点击右上角「更新至 v0.1.17」，或在「更新日志 → 检查更新」中点击「更新并重启」。更早的版本可保存草稿并退出后使用完整安装包。便携版共用同一存档位置设置，请将新版压缩包解压到新目录。
 
 ## 界面预览
 
@@ -53,6 +53,38 @@ Windows x64 个人记账应用，当前版本 **v0.1.16**。在一个输入框�
 - 「收支报告」默认只看支出，可选择收入或收支与差额。点图例、柱子可筛选明细。「下载报告」保存可离线交互的 HTML，「导出 CSV」保存该报告范围的全部流水。导出件含明文金额和备注，请妥善保存。
 - 「设置 → 模型服务 → 收支总结」只需选一次。记账分类和总结共用该服务。未手动选择时，已配置 GPT API 的账户优先使用它。也可选择已登录的 Codex、Cursor、Antigravity、Gemini CLI，或配置 Gemini、DeepSeek API。选择「本机统计」可让两项都在本机处理。仅希望这批账单离线分类时，点「格式示例 → 本次用本机识别」。确认入账后恢复默认服务。
 - 升级时保留已选的总结服务。如果旧设置未允许该服务接收项目说明，分类先在本机完成。确认授权后，在同一处重新保存选择即可。总结仅发送时间范围、分类金额和交易笔数等统计。外部服务可能计费。定期调用仍需单独勾选「允许发送汇总」，切换服务后需重新勾选。失败时保留本机结果并标明原因。
+
+## 选择客户端和配置 API 地址
+
+打开「设置 → 模型服务」。分类、AI 整理和总结使用上方选定的服务。下面各项独立保存，配置某个服务后，仍可保留原来的服务选择。
+
+### 从文件管理器选择客户端
+
+1. 在 Codex、Cursor、Gemini 或 Antigravity CLI 右侧点「路径 → 浏览…」。
+2. 选择可信的命令行程序。Codex 支持 `.exe`，另外三个客户端还支持 `.js`、`.mjs`、`.cjs`，脚本需要本机安装 Node.js。
+3. 核对完整路径，点「保存路径」。也能直接粘贴路径，请勿附带参数。取消选择会保留原输入，清空路径再保存可恢复自动检测。
+
+[查看客户端路径界面](docs/screenshots/cli-picker.png)
+
+### 使用官方地址或中转站
+
+1. 在 GPT API、Gemini API 或 DeepSeek API 右侧点「配置」。默认沿用官方地址。中转站需要兼容 OpenAI Chat Completions 请求和 JSON 输出。
+2. 粘贴 API 地址，核对下方显示的「实际请求地址」。下表是虚构示例，使用时请换成自己的服务地址。
+
+| 处理方式 | 填写的 URL | 实际请求地址 |
+| --- | --- | --- |
+| 自动补全 | `https://relay.example` | `https://relay.example/v1/chat/completions` |
+| 自动补全 | `https://relay.example/team/v1` | `https://relay.example/team/v1/chat/completions` |
+| 自动补全 | `https://relay.example/v1/chat/completions` | `https://relay.example/v1/chat/completions` |
+| 原样使用 | `https://relay.example/team/invoke` | `https://relay.example/team/invoke` |
+
+3. 填写中转站提供的模型名称和密钥。使用外部地址需要 HTTPS，本机的 `localhost`、`127.0.0.1`、`[::1]` 可用 HTTP。密钥填在单独的输入框，网址中请勿放账号、密码、查询参数或片段。
+4. 如需防止误改，点「固定地址 → 保存配置」。下次打开时，地址和补全方式保持锁定。点「解锁地址」后可以编辑，也可以点「恢复默认」。改好后记得保存。取消会放弃此次修改。
+5. 只改模型或固定状态时，密钥留空可沿用当前账户保存的密钥。更换实际请求地址时需要重新填写对应密钥，已有密钥也可先单独清除。清除密钥会保留已保存的地址和锁定状态。系统环境变量中的 API 密钥仅用于对应的官方接口。
+
+中转站会收到所选功能提交的数据，请先确认地址可信。保存配置本身不会发送账单。换地址后，已有的整理进度仍保留，继续前会显示接收地址和待发送范围。
+
+[编辑与预览](docs/screenshots/api-route.png) · [已固定的地址](docs/screenshots/api-lock.png) · [换地址后继续整理](docs/screenshots/model-route.png)
 
 ## 分类预算
 
@@ -205,7 +237,7 @@ npm start
 
 记账框使用 [CodeMirror](https://github.com/codemirror/view) 按可见区域渲染，本地打包依赖并附带第三方许可。`npm run bundle` 可单独构建编辑器。隐藏窗口下可运行 `node tests/typing.cjs` 测试输入，设置 `LEDGER_SCENARIO=tests/composition.cjs` 可测试中文输入法与草稿一致性。
 
-`npm test` 使用合成数据与本地模型替身。原生重启器测试还需要默认位置的拾账安装版。`node tests/start.cjs` 在独立的测试目录中执行隐藏桌面验收。可用 `LEDGER_SCENARIO=tests/import-guide.cjs` 检查导入前的格式说明，用 `tests/questions.cjs` 检查 AI 预览和分组补问，用 `tests/budget-layout.cjs` 检查预算对齐、保存、取消、撤回及四种周期。设置 `LEDGER_SCENARIO=tests/quick-update.cjs` 后运行 `node tests/typing.cjs` 可在隔离环境验证新版按钮、保存顺序和取消操作。改用 `LEDGER_SCENARIO=tests/date-range.cjs` 可测量自定义日期控件，`LEDGER_SCALE` 可以设为 1、1.25、1.5、1.75 或 2。设置 `LEDGER_SCENARIO=tests/time-picker.cjs` 后运行 `node tests/typing.cjs` 可检查时间选择、报表筛选及纠正。`node tests/github.cjs check` 使用正式应用的匿名网络会话核对已发布版本和签名。
+`npm test` 使用合成数据与本地模型替身，包含三种 API 的回环中转测试。设置 `LEDGER_SCENARIO=tests/provider-ui.cjs` 后运行 `node tests/typing.cjs` 可在隐藏窗口测试文件选择、地址预览和锁定。原生重启器测试还需要默认位置的拾账安装版。`node tests/start.cjs` 在独立的测试目录中执行隐藏桌面验收。可用 `LEDGER_SCENARIO=tests/import-guide.cjs` 检查导入前的格式说明，用 `tests/questions.cjs` 检查 AI 预览和分组补问，用 `tests/budget-layout.cjs` 检查预算对齐、保存、取消、撤回及四种周期。设置 `LEDGER_SCENARIO=tests/quick-update.cjs` 后运行 `node tests/typing.cjs` 可在隔离环境验证新版按钮、保存顺序和取消操作。改用 `LEDGER_SCENARIO=tests/date-range.cjs` 可测量自定义日期控件，`LEDGER_SCALE` 可以设为 1、1.25、1.5、1.75 或 2。设置 `LEDGER_SCENARIO=tests/time-picker.cjs` 后运行 `node tests/typing.cjs` 可检查时间选择、报表筛选及纠正。`node tests/github.cjs check` 使用正式应用的匿名网络会话核对已发布版本和签名。
 
 发版时在 `ui/releases.js` 顶部追加新记录并保留旧版报告，同步更新 `package.json` 和 `package-lock.json`。设置 `ISCC_PATH` 指向 Inno Setup 编译器后，运行 `node build.cjs 新版本号 原版本号` 构建完整包和增量包。省略原版本号时只构建完整包。发布者签名私钥由 Windows 当前用户保护，保存在源码和发布目录之外。仓库只包含公钥。
 

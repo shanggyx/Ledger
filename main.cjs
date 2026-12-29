@@ -68,7 +68,7 @@ function openVault(){
   vault=new Vault(accounts)
   try{
    book=vault.read('book',L.blank())
-   for(const [id,config] of Object.entries(vault.read('credentials',{})))api.configure(id,config.key,config.model)
+   for(const [id,config] of Object.entries(vault.read('credentials',{})))api.configure(id,config.key,config.model,config)
    for(const [id,loc] of Object.entries(vault.read('clients',{})))try{clients.configure(id,loc,executable)}catch{}
   }catch(e){closeVault();throw Error('账本读取失败，已停止写入。请保留原工作区。')}
  }
@@ -239,6 +239,7 @@ async function handle(action,p){
  if(action==='state')return {...snapshot(),draft:vault.read('draft','')}
  if(action.startsWith('example'))return exampleAction(action,p)
  if(action.startsWith('workspace'))return storageAction(action,p)
+ if(action==='clientChoose')return clients.choose(p.id,p.location,executable,hidden?async()=>({canceled:true}):options=>dialog.showOpenDialog(win,options))
  if(action==='draft'){
   vault.write('draft',InputLimits.assertText(p.text,InputLimits.get(book.prefs)));return true
  }
@@ -270,7 +271,7 @@ async function handle(action,p){
    else{
     stopIntake()
     intakeJob=IntakeAI.create(result.rows,service)
-    result.ai={...intakeJob.info(),model:info.model,service:info.label}
+    result.ai={...intakeJob.info(),model:info.model,service:info.label,destination:info.destination}
     if(!result.ai.count)stopIntake()
     else keepIntake()
    }
@@ -300,7 +301,7 @@ async function handle(action,p){
   if(p.preview!==undefined){keepIntake();return job.preview(p.preview)}
   if(p.confirmed!==true)throw Error('请先预览并确认发送账单文字')
   const info=clients.describe(job.provider,executable)
-  if(L.classificationService(preferences(),job.provider)!==job.provider||p.model!==info.model)throw Error('模型已更改，请返回后重新预览')
+  if(L.classificationService(preferences(),job.provider)!==job.provider||p.model!==info.model||(p.destination||'')!==(info.destination||''))throw Error('模型已更改，请返回后重新预览')
   clearTimeout(intakeTimer)
   try{
    const chunk=await Organization.step(vault,job,info,test?require('./tests/organize-fixture.cjs'):undefined)
@@ -358,15 +359,10 @@ async function handle(action,p){
   else if(action==='ack')commit({...book,ack:B.stamp().slice(0,10)})
   else if(action==='client'){
    stopIntake()
-   const dir=clients.configure(p.id,p.location,executable)
-   vault.write('clients',{...vault.read('clients',{}),[p.id]:dir})
+   clients.configure(p.id,p.location,executable,dir=>vault.write('clients',{...vault.read('clients',{}),[p.id]:dir}))
   }else if(action==='key'){
+   api.save(vault,p)
    stopIntake()
-   const configs=vault.read('credentials',{})
-   if(!api.ids.includes(p.id))throw Error('无效的模型接口')
-   if(p.clear){delete configs[p.id];api.configure(p.id,null)}
-   else{api.configure(p.id,p.key,p.model);configs[p.id]={key:p.key.trim(),model:p.model.trim()}}
-   vault.write('credentials',configs)
   }else throw Error('不支持的操作')
   return {state:snapshot(),alerts,title}
  }finally{working=false}
@@ -374,7 +370,7 @@ async function handle(action,p){
 ipcMain.handle('ledger',async(e,action,p,generation)=>{
  try{
   if(!trusted(e)||storageError)throw Error(storageError||'来源无效')
-  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','organizeResume','organizeSave','organizeDiscard','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
+  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','organizeResume','organizeSave','organizeDiscard','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','clientChoose','report','export','check','install'].includes(action))throw Error('未知操作')
   if(moveController||pendingStorage)throw Error('正在检查或迁移工作区，请稍候')
   if(leavingForUpdate||updateController&&action!=='state'&&action!=='draft')throw Error('更新正在进行，请稍候')
   if(p?.confirmed!==true){
@@ -382,7 +378,6 @@ ipcMain.handle('ledger',async(e,action,p,generation)=>{
     ||action==='register'&&accounts.user
     ||action==='guard'&&book?.prefs.verify==='pin'
     ||action==='recoveryCode'&&accounts.user&&accounts.status().recovery
-    ||action==='key'&&(p.clear||api.ids.includes(p.id)&&api.describe(p.id).temporary)
     ||action==='login'&&!p.remember&&accounts.status().remembered?.some(x=>x.name.toLowerCase()===String(p.name).normalize('NFKC').trim().toLowerCase())
    if(sensitive)throw Error('请先确认此操作')
    if(action==='client'){
