@@ -112,14 +112,16 @@ function proof(label=''){
  const guard=state.prefs.verify
  return field(guard==='password'?'验证登录密码':guard==='pin'?'独立数字码':'请再次输入'+label+'金额',`<input id="proof" type="${guard==='repeat'?'text':'password'}" autocomplete="off" placeholder="${guard==='repeat'?'金额需一致':'请输入验证凭据'}">`)
 }
+let entryTiming,entrySecond
 function edit(id){
  const r=state.rows.find(x=>x.id===id)
- selectedId=id
+ selectedId=id;entryTiming=r?.timing;entrySecond=r?.second
  const k=r?.kind||force||'out',label=r?.label||(k==='out'?'待分类':'其他收入')
  dialog(r?'编辑流水':'手动记一笔',`<div class="stack">
  <div class="two">${field('方向','<select id="editKind">'+kindOpts(k)+'</select>')}${field('金额（元）','<input id="amount" inputmode="decimal" placeholder="0.00" value="'+(r?B.decimal(r.amount):'')+'">')}</div>
  ${field('说明','<input id="note" maxlength="180" placeholder="消费项目或收入来源" value="'+E(r?.note)+'">')}
- <div class="two">${field('时间','<input id="when" type="datetime-local" value="'+(r?.at||B.stamp())+'">')}${field('分类','<select id="label">'+categoryOptions(k,label)+'</select>')}</div>
+ <div class="two"><div class="field"><div class="entry-caption">时间${btn('entryTime','大致时间','','link')}</div><input aria-label="时间" id="when" type="datetime-local" value="${r?.at||B.stamp()}"><button type="button" class="when-value" id="whenDisplay" data-do="entryTime" hidden></button></div>${field('分类','<select id="label">'+categoryOptions(k,label)+'</select>')}</div>
+ <p id="entryBasis" class="sub" hidden></p>
  ${check('learn','记住这个说明的分类，后续同名流水沿用',r?.learn)}
  <div id="budgetHint" class="alert" hidden></div>
  ${r?'<div class="sub">来源 · '+E(r.source)+'</div><div id="guardBox" hidden>'+proof('修改后的')+'</div>':''}</div>`,(r?btn('delete','删除','trash-2','danger'):'')+btn('dismiss','取消','','outline')+modalButton('saveEntry',r?'保存修改':'确认入账'))
@@ -127,7 +129,7 @@ function edit(id){
   let amount
   try{amount=B.cents(val('amount'))}catch{}
   if(r)$('#guardBox').hidden=r.amount===amount&&r.kind===val('editKind')
-  const row={kind:val('editKind'),at:val('when'),amount,label:val('label')}
+  const row={kind:val('editKind'),at:val('when'),timing:entryTiming,amount,label:val('label')}
   const alerts=amount!==undefined&&row.at?B.warnings([...state.rows.filter(x=>x.id!==id),row],state.limits,[row]):[]
   $('#budgetHint').textContent=alerts.join('\n');$('#budgetHint').hidden=!alerts.length
  }
@@ -138,7 +140,8 @@ function edit(id){
  $('#note').oninput=()=>{if(!checked('learn'))update()}
  $('#editKind').onchange=update
  $('#label').onchange=()=>{$('#learn').checked=true;recalc()}
- $('#when').oninput=$('#amount').oninput=recalc;recalc()
+ $('#when').oninput=()=>{entryTiming=undefined;entrySecond=0;showEntryTime()}
+ $('#amount').oninput=recalc;showEntryTime()
 }
 function undo(){
  if(!state.undo)return toast('暂无可撤回的操作')
@@ -151,7 +154,12 @@ async function change(action,data={},msg='已保存'){
  if(dlg.open)dismiss()
  if(action==='add'){
   if(unit==='live')at=B.precise()
-  if(data.items[0]&&!B.inside(data.items[0],span())){unit='month';at=data.items[0].at}
+  const first=data.items[0]
+  if(first&&!B.inside(first,span())){
+   at=first.at
+   if(B.Time.crossMonth(first)){unit='custom';from=B.Time.start(first);to=B.Time.end(first)}
+   else unit='month'
+  }
   if(data.batch){releaseEditor(false);files=[];draft='';force='';localOnce=false;review=null;await flush()}
  }
  render(true)
@@ -166,15 +174,16 @@ function listView(){
  <select id="kind">${options([['','全部收支'],['out','支出'],['in','收入']],kind)}</select>
  <select id="group">${opt('','全部分类',group)}${B.groups.map(([g])=>opt(g,g,group)+B.categories.filter(x=>x.group===g).map(c=>opt(c.label,'　'+c.label,group)).join('')).join('')}</select>
  <select id="sort">${options([['new','最新在前'],['old','最早在前'],['large','金额从高到低']],sort)}</select>${check('allTime','所有时间',allTime)}</div>
- <div class="card" id="list"></div>`
+ <div id="partialFilter"></div><div class="card" id="list"></div>`
 }
 function renderList(){
- const range=span(),rows=state.rows.filter(r=>(allTime||B.inside(r,range))&&(!kind||kind===r.kind)&&(!group||group===r.label||group===B.cat(r.label).group)&&[r.note,r.label,B.cat(r.label).group,r.source,B.decimal(r.amount)].join(' ').toLowerCase().includes(q.toLowerCase().trim())).sort((a,b)=>sort==='new'?b.at.localeCompare(a.at):sort==='old'?a.at.localeCompare(b.at):b.amount-a.amount)
+ const range=span(),rows=state.rows.filter(r=>(partialOnly?B.Time.overlap(r,range):allTime||B.inside(r,range))&&(!kind||kind===r.kind)&&(!group||group===r.label||group===B.cat(r.label).group)&&[r.note,r.label,B.cat(r.label).group,r.source,B.decimal(r.amount)].join(' ').toLowerCase().includes(q.toLowerCase().trim())).sort((a,b)=>sort==='new'?b.at.localeCompare(a.at):sort==='old'?a.at.localeCompare(b.at):b.amount-a.amount)
+ $('#partialFilter').innerHTML=partialOnly?'<div class="when-notice sub">仅显示与本期重叠、时间不够精确的流水。'+btn('roughClear','返回本期','','link')+'</div>':allTime?'':partialNotice(range)
  const s=B.stats(rows)
  page=Math.max(0,Math.min(page,Math.ceil(rows.length/50)-1))
  let last=''
  const body=rows.slice(page*50,page*50+50).map(r=>{
-  const day=r.at.slice(0,10),head=day!==last&&sort!=='large'?'<div class="grouphead">'+dateName(r.at)+'</div>':''
+  const day=B.Time.broad(r)?B.Time.label(B.Time.start(r),B.Time.end(r)):dateName(r.at),head=day!==last&&sort!=='large'?'<div class="grouphead">'+day+'</div>':''
   last=day;return head+line(r)
  }).join('')
  $('#list').innerHTML=`<div class="summaryline"><span>共 ${rows.length} 笔</span><span>支出<b>${B.money(s.expense)}</b></span><span>收入<b class="green">${B.money(s.income)}</b></span><span>差额<b>${B.money(s.net)}</b></span></div>`+(body||empty('没有找到符合条件的流水'))+(rows.length>50?pager(page,rows.length,50,'page'):'')
@@ -185,12 +194,12 @@ function budgetAlert(){
  return over.length?'<section class="card">'+cardhead('本月超额',btn('budget','调整预算','','link'))+over.map(x=>'<div class="stat danger">'+x.label+'　超出 '+B.money(x.used-x.limit)+'</div>').join('')+'</section>':''
 }
 function budget(){
- const month=B.stamp().slice(0,7),rows=state.rows.filter(r=>r.kind==='out'&&r.at.startsWith(month))
+ const month=B.stamp().slice(0,7),rows=state.rows.filter(r=>r.kind==='out'&&!B.Time.crossMonth(r)&&r.at.startsWith(month))
  function limit(label){
   const used=B.sum(rows.filter(r=>B.cat(r.label).group===label||r.label===label)),max=state.limits[label]
   return `<label class="limitrow ${used>max?'over':''}"><span>${label}</span><span>${B.money(used)}</span><input data-limit="${label}" inputmode="decimal" value="${max===undefined?'':B.decimal(max)}" placeholder="不限">
  ${max!==undefined?`<span class="track"><i style="width:${max?Math.min(100,used/max*100):used?100:0}%"></i></span><small style="grid-column:1/-1">${used>max?'已超出 '+B.money(used-max):'还可用 '+B.money(max-used)}</small>`:''}</label>`
  }
- return heading('分类预算',btn('undo','撤回','undo-2','outline',state.undo?'':'disabled')+btn('saveLimits','保存预算','check','primary'))+`<p class="muted" style="margin-bottom:16px">${month} 已用金额及月上限（元）。留空不限，填 0 表示任何正支出都会提醒。大类与子类分别计算，每月重新统计。</p>
+ return heading('分类预算',btn('undo','撤回','undo-2','outline',state.undo?'':'disabled')+btn('saveLimits','保存预算','check','primary'))+`<p class="muted" style="margin-bottom:16px">${month} 已用金额及月上限（元）。留空不限，填 0 表示任何正支出都会提醒。大类与子类分别计算。跨月且无法确定月份的流水不占用单月预算。</p>
  <div class="limitgrid">${B.groups.slice(0,-1).map(([g,ic,color])=>'<section class="card">'+cardhead(tag(g,ic,color)+'　'+g)+'<div>'+limit(g)+B.categories.filter(c=>c.group===g).map(c=>limit(c.label)).join('')+'</div></section>').join('')}</div><div class="actions">${btn('saveLimits','保存预算','check','primary')}</div>`
 }

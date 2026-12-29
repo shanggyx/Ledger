@@ -46,7 +46,7 @@ test('Word 分散文本、软回车、表格、删除痕迹和 XML 实体',()=>{
 })
 test('跨年、闰日、指定年份、学期和缺少日期的支出',()=>{
  const rows=P.parse('12.31\n茶 6\n1.1\n早饭 7\n2.29\n午餐 8\n2024.5.1\n晚饭 6','手动输入',now)
- assert.equal(rows[1].at,'2027-01-01T12:00');assert.equal(rows[2].selected,false)
+ assert.equal(B.Time.format(rows[1]),'2027-01-01 早上');assert.equal(rows[2].selected,false)
  Batch.year(rows,2023)
  assert.deepEqual(rows.map(x=>x.at.slice(0,10)),['2023-12-31','2024-01-01','2024-02-29','2024-05-01'])
  assert.ok(rows.every(r=>r.selected));assert.throws(()=>Batch.year(rows,1800))
@@ -74,14 +74,14 @@ test('表格、单批多来源上限和十万级撤回均不依赖函数实参�
  assert.throws(()=>P.parse(csv,'stock.csv',now,'',[],2500),/250,000/)
  assert.throws(()=>P.parse('早饭 1\n午餐 2','a.txt',now,'',[],1),/250,000/)
  assert.throws(()=>L.apply(L.blank(),'add',{items:new Array(I.rows+1),revision:0}),/250,000/)
- const items=Array(130001).fill(P.parse('公交 1','手动输入',now)[0])
+ const items=Array(130001).fill(P.parse('今天 公交 1','手动输入',now)[0])
  const {next}=L.apply(L.blank(),'add',{items,revision:0})
  assert.equal(next.rows.length,130001)
  assert.equal(L.apply(next,'undo',{revision:1}).next.rows.length,0)
 })
 test('核对仅更新改动行的金额、笔数以及跨月分类预算',()=>{
- const before=[L.entry(P.parse('午餐 3','手动输入',now)[0])]
- const rows=P.parse('午餐 9\n收入 工资 12\n2.2\n地铁 8','手动输入',now)
+ const before=[L.entry(P.parse('今天 午餐 3','手动输入',now)[0])]
+ const rows=P.parse('今天\n午餐 9\n收入 工资 12\n2.2\n地铁 8','手动输入',now)
  const limits={餐饮:1000,正餐:1050,出行:700}
  const t=Batch.tally(rows,before,limits)
  assert.equal(t.read().expense,1700)
@@ -95,7 +95,7 @@ test('核对仅更新改动行的金额、笔数以及跨月分类预算',()=>{
  rows[2].label='正餐';t.update(rows[2]);assert.deepEqual(t.read().warnings,[])
 })
 test('孤立的过长段落单独标记，不影响同批前后有效流水',async()=>{
- const {rows,issues}=await ingest({input:'早餐 3\n'+'字'.repeat(17000)+'\n午餐 9'})
+ const {rows,issues}=await ingest({input:'今天\n早餐 3\n'+'字'.repeat(17000)+'\n午餐 9'})
  assert.deepEqual(issues,[]);assert.equal(rows.length,3)
  assert.ok(rows[0].selected&&!rows[1].selected&&rows[1].noModel&&rows[2].selected)
  assert.match(rows[1].why[0],/4,096/)

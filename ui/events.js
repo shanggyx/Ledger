@@ -9,6 +9,7 @@ async function click(action,id,button){
  if(action==='retryCheck')return beginUpdate(false)
  if(action==='updates')$('#updateDone').hidden=true
  if(action==='dismiss')return dismiss()
+ if(action.startsWith('when'))return whenAction(action,id)
  if(action==='quick'){await send('useSaved',{name:button.dataset.name});return boot()}
  if(action==='recover'||action==='login'){authMode=action==='recover'?'resetPassword':'login';return login()}
  if(!state)return
@@ -23,6 +24,8 @@ async function click(action,id,button){
   return go('settings',action==='models'?'ai':action==='security'?'security':'general')
  }
  if(action==='tab'||action==='list')return go('home',id||'list')
+ if(action==='roughList'){go('home','list');partialOnly=true;renderList();return}
+ if(action==='roughClear'){partialOnly=false;page=0;renderList();return}
  if(action==='new'||action==='import')return focusEntry(action==='import')
  if(action==='pick')return $('#files').click()
  if(action==='detach'){files.splice(+id,1);return chips()}
@@ -39,7 +42,7 @@ async function click(action,id,button){
    unit=id;if(unit==='live')at=B.precise()
   }else if(action==='today'){at=B.stamp();if(unit==='custom')unit='day'}
   else at=B.shift(at,unit,action==='prev'?-1:1)
-  page=0;activeReport='';allTime=false;return render(true)
+  page=0;activeReport='';allTime=partialOnly=false;return render(true)
  }
  if(action==='page'){page+=Number(id);renderList();main.scrollTop=0;return}
  if(action==='preview')return preview()
@@ -51,10 +54,11 @@ async function click(action,id,button){
  if(action==='inputCaps')return go('settings','input')
  if(action==='saveCaps')return saveInputCaps()
  if(action==='defaultCaps'){for(const [key,v] of Object.entries(InputLimits.defaults))$('#cap-'+key).value=v;return}
- if(['all','none','reviewPage','accept','yearApply','bulkDate','unchecked','stopSuggest','retrySuggest'].includes(action))return reviewAction(action,id)
+ if(['all','none','reviewPage','accept','yearApply','unchecked','stopSuggest','retrySuggest'].includes(action))return reviewAction(action,id)
+ if(action==='entryTime')return openEntryTime()
  if(action==='edit'||action==='manual')return edit(id)
  if(action==='saveEntry'){
-  const item={id:selectedId,kind:val('editKind'),note:val('note'),amount:val('amount'),at:val('when'),label:val('label'),learn:checked('learn')}
+  const item={id:selectedId,kind:val('editKind'),note:val('note'),amount:val('amount'),at:val('when'),timing:entryTiming||null,second:entrySecond,label:val('label'),learn:checked('learn')}
   return selectedId?change('edit',{...item,proof:val('proof')},'流水已修改'):change('add',{items:[item]},'已入账')
  }
  if(action==='delete'){
@@ -151,13 +155,15 @@ document.addEventListener('change',e=>{
   if(id==='from')from=v
   if(id==='to')to=v
   if(id==='hour')at=at.slice(0,11)+v+':00'
-  activeReport='';allTime=false;page=0;render(true)
+  activeReport='';allTime=partialOnly=false;page=0;render(true)
  }
  if(['sort','kind','group','allTime'].includes(id)){
+  if(id==='allTime')partialOnly=false
   sort=val('sort');kind=val('kind');group=val('group');allTime=checked('allTime');page=0;renderList()
  }
 })
 document.addEventListener('keydown',e=>{
+ if(whenPickerPanel.open)return
  if(confirmation.open){if(e.repeat&&e.key==='Enter')e.preventDefault();return}
  if(e.isComposing||e.repeat)return
  if(e.key==='Escape'&&!dlg.open&&!$('#updatePane').hidden){
@@ -212,7 +218,7 @@ function refreshLive(){
  if(tab==='list'){renderList();return}
  const frame=document.createElement('template')
  frame.innerHTML=home(false)
- for(const name of ['.hero','.grid']){
+ for(const name of ['.hero','.grid','#whenPartial']){
   const next=frame.content.querySelector(name)
   if(next)main.querySelector(name)?.replaceWith(next)
  }

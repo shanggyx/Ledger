@@ -86,7 +86,7 @@ function snapshot(){
 }
 function worker(arg){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(path.join(__dirname,'lib/import.cjs'),{workerData:{...arg,known:book.rows,job:'import',now:B.stamp()},resourceLimits:{maxOldGenerationSizeMb:384}})
+  const w=new Worker(path.join(__dirname,'lib/import.cjs'),{workerData:{...arg,known:book.rows,job:'import',timeRanges:true,now:B.stamp()},resourceLimits:{maxOldGenerationSizeMb:384}})
   const timer=setTimeout(()=>{reject(Error('解析超时，请拆分文件后重试'));w.terminate()},60000)
   w.once('message',m=>{clearTimeout(timer);w.terminate();m.error?reject(Error(m.error)):resolve(m.data)})
   w.once('error',e=>{clearTimeout(timer);reject(e)})

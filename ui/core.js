@@ -1,5 +1,6 @@
 'use strict'
 const Book=(()=>{
+ const Time=typeof module==='undefined'?LedgerTime:require('./time.js')
  const groups=[
  ['餐饮','utensils','#ec7546','正餐:吃饭 早餐 早饭 午饭 午餐 晚饭 晚餐 夜宵 面馆 火锅 餐厅 食堂 快餐 麦当劳 肯德基 小吃 饭店 烧烤 餐饮 麻辣烫 拉面 米饭 盒饭 盖饭 馄饨 饺子 煎饼 包子 鸡腿 粉面 食堂饭 卤肉饭|外卖:外卖 饿了么 美团外卖|咖啡茶饮:咖啡 奶茶 茶饮 咖啡店 瑞幸 星巴克 蜜雪 饮料|生鲜零食:超市 买菜 菜场 水果 零食 生鲜 牛奶 面包 蛋糕 酸奶 饼干 方便面'],
  ['居住','house','#8e78ce','房租:房租 租房 房贷|水电燃气:水费 电费 燃气 水电 煤气 暖气 热水 洗澡费|物业维修:物业 维修 家政|网络通信:宽带 流量包 话费 手机费'],
@@ -85,6 +86,7 @@ const Book=(()=>{
  // Rolling snapshots use (start, end] so a new entry is visible immediately.
  // Previously saved calendar periods use inclusive minute boundaries.
  function inside(r,[a,b]){
+  if(Time.rough(r))return Time.contained(r,a,b)
   if(a.length===16)return r.at>=a&&r.at<=b
   const t=moment(r)
   return t>a&&t<=b
@@ -93,6 +95,7 @@ const Book=(()=>{
   const [start,end]=period('live',at)
   let next=Infinity
   for(const r of rows){
+   if(Time.rough(r))continue
    const t=moment(r)
    if(t<=start)continue
    next=Math.min(next,+new Date(t)+(t<=end?300000:0))
@@ -111,7 +114,7 @@ const Book=(()=>{
   return [...m].sort((a,b)=>b[1]-a[1])
  }
  function budgets(rows,limits,month){
-  const spent=rows.filter(r=>r.kind==='out'&&r.at.startsWith(month))
+  const spent=rows.filter(r=>r.kind==='out'&&!Time.crossMonth(r)&&r.at.startsWith(month))
   const amounts=new Map([...by(spent,r=>cat(r.label).group),...by(spent,r=>r.label)])
   return Object.entries(limits).map(([label,limit])=>({label,limit,used:amounts.get(label)||0,month}))
  }
@@ -119,13 +122,13 @@ const Book=(()=>{
   const names=Object.keys(limits)
   if(!names.length)return []
   const months=new Map()
-  for(const r of changed)if(r.kind==='out'){
+  for(const r of changed)if(r.kind==='out'&&!Time.crossMonth(r)){
    const month=r.at.slice(0,7)
    if(!months.has(month))months.set(month,new Map())
    const m=months.get(month)
    for(const label of [r.label,cat(r.label).group])if(Object.hasOwn(limits,label))m.set(label,0)
   }
-  for(const r of rows)if(r.kind==='out'){
+  for(const r of rows)if(r.kind==='out'&&!Time.crossMonth(r)){
    const m=months.get(r.at.slice(0,7))
    if(!m?.size)continue
    const group=cat(r.label).group
@@ -145,18 +148,26 @@ const Book=(()=>{
   const days=Math.round((new Date(b.slice(0,10)+'T12:00')-new Date(a.slice(0,10)+'T12:00'))/86400000)+1
   const short=new Date(b)-new Date(a)<60*60000
   const size=short?16:days===1?13:days<=31?10:days<=750?7:4
-  const covered=new Set(list.map(r=>r.at.slice(0,10))).size
+  const covered=new Set(list.filter(r=>!Time.broad(r)).map(r=>r.at.slice(0,10))).size
   const sections=(mode==='both'?['out','in']:[mode]).map(kind=>{
    const subset=list.filter(r=>r.kind===kind)
-   return {kind,total:sum(subset),count:subset.length,groups:by(subset,r=>cat(r.label).group==='收入'?r.label:cat(r.label).group),detail:by(subset,r=>r.label),trend:by(subset,r=>r.at.slice(0,size)).sort(([a],[b])=>a.localeCompare(b))}
+   return {kind,total:sum(subset),count:subset.length,groups:by(subset,r=>cat(r.label).group==='收入'?r.label:cat(r.label).group),detail:by(subset,r=>r.label),trend:by(subset,r=>Time.bucket(r,size)).sort(([a],[b])=>a==='?'?1:b==='?'?-1:a.localeCompare(b))}
   })
   const today=now.slice(0,10)
   const future=Math.max(0,Math.min(days,Math.round((new Date(b.slice(0,10)+'T12:00')-new Date(today+'T12:00'))/86400000)))
-  const elapsedCovered=new Set(list.filter(r=>r.at.slice(0,10)<=today).map(r=>r.at.slice(0,10))).size
+  const elapsedCovered=new Set(list.filter(r=>!Time.broad(r)&&r.at.slice(0,10)<=today).map(r=>r.at.slice(0,10))).size
   const gaps=days-future-elapsedCovered
   const missing=[]
+  const undated=list.filter(Time.broad).length,rough=list.filter(Time.rough).length
+  const partial=rows.filter(r=>(mode==='both'||r.kind===mode)&&Time.overlap(r,span)).length
+  if(rough){
+   const indefinite=sections.some(s=>s.trend.some(x=>x[0]==='?'))
+   const note=undated?undated+' 笔只记到日期范围，金额已计入，未计入有流水的天数。':rough+' 笔没记具体时刻，金额已计入。'
+   missing.push(note+(indefinite?'点击「时间未定」查看无法细分的流水。':''))
+  }
+  if(partial)missing.push('另有 '+partial+' 笔大致时间与本期重叠，无法确认发生在本期内，未计入合计。可扩大时间范围查看。')
   if(!list.length)missing.push('所选时段没有符合条件的记录，无法计算占比。请核对时间和收支范围。')
-  else if(!short&&gaps>0)missing.push(gaps+' 天没有对应流水，可能未记账或没有交易。仅统计已入账金额。')
+  else if(!short&&gaps>0)missing.push(gaps+(undated?' 天没有明确到日的流水，不能据此判断当天无消费。':' 天没有对应流水，可能未记账或没有交易。仅统计已入账金额。'))
   if(future)missing.push('区间包含 '+future+' 个未来日期，不计入缺失天数。')
   const unknown=list.filter(r=>r.label==='待分类').length
   if(unknown)missing.push(unknown+' 笔支出尚未分类，已计入其他支出。')
@@ -173,6 +184,6 @@ const Book=(()=>{
   if(!['day','week','month'].includes(freq))return null
   return period(freq,shift(now,freq,-1))
  }
- return {groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgets,warnings,report,autoSpan}
+ return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgets,warnings,report,autoSpan}
 })()
 if(typeof module!=='undefined')module.exports=Book

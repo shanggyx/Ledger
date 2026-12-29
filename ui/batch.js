@@ -2,19 +2,21 @@
 // The import worker and review screen use the same keys and date rules.
 const Batch=(()=>{
  const core=typeof module==='undefined'?Book:require('./core.js')
+ const T=core.Time
  const duplicate='同日同名同金额，疑似重复'
+ const similar='同一范围内同名同金额，可能重复，请确认'
  const invalid='日期无效'
- const key=(row,cents)=>row.at.slice(0,10)+'|'+row.kind+'|'+core.norm(row.note)+'|'+cents
+ const key=(row,cents)=>row.at.slice(0,10)+(row.timing?.end?'~'+row.timing.end:'')+'|'+row.kind+'|'+core.norm(row.note)+'|'+cents
  function mark(rows,known=[]){
   const keys=new Set()
   for(const row of known)keys.add(key(row,row.amount))
   for(const row of rows){
    const old=!!row.duplicate
-   if(old){row.why=row.why.filter(x=>x!==duplicate);delete row.duplicate}
+   if(old){row.why=row.why.filter(x=>x!==duplicate&&x!==similar);delete row.duplicate}
    let id
    try{if(!row.at)continue;id=key(row,core.cents(row.amount))}catch{continue}
    if(keys.has(id)){
-    row.why.unshift(duplicate);row.duplicate=true
+    row.why.unshift(T.broad(row)?similar:duplicate);row.duplicate=true
     if(!old||!row.touched)row.selected=false
    }else if(old&&!row.blocked&&!row.touched)row.selected=true
    keys.add(id)
@@ -37,22 +39,53 @@ const Batch=(()=>{
   }
   return mark(rows,known)
  }
- function fillDay(rows,period,day,known=[]){
-  if(!core.valid(day+'T12:00'))throw Error('请指定有效日期')
-  let count=0
-  for(const r of rows){
-   if(!r.missingDay||r.period!==period||r.at)continue
-   r.at=day+'T'+(r.clock||'12:00')
-   if(!r.clock)r.second=0
-   delete r.missingDay
-   r.why=r.why.filter(w=>!w.includes('只写了时段'))
-   r.why.unshift(period+' · 批量补填日期'+(r.clock?'':'，时间暂用 12:00'))
-   if(!r.touched&&!r.blocked)r.selected=true
-   count++
+ // Reuse validated time choices across the batch. Each edit replaces the
+ // complete timing value, never a field inside a shared object.
+ function setTime(row,value){
+  Object.assign(row,value)
+  if(row.dateOnlyError){delete row.blocked;delete row.dateOnlyError}
+  if(row.badDate||row.why.includes(invalid)){
+   row.why=row.why.filter(x=>x!==invalid&&x!=='日期或时刻无效，请核实原文')
+   delete row.badDate
   }
-  if(!count)throw Error('该时段没有待补日期')
+  row.missingDay=false
+  if(row.inferredDate)delete row.inferredDate
+  if(row.groupDate)delete row.groupDate
+  if(row.clock)delete row.clock
+  if(row.slot){delete row.slot;delete row.slotReason}
+  if(row.proposal)delete row.proposal
+  if(!row.touched&&!row.blocked)row.selected=true
+ }
+ function fill(rows,targets,choice,known=[]){
+  if(!targets.length)throw Error('没有待补时间的记录')
+  const {from,to=from,slot='auto',clock,second=0,basis='手选大致时间',now}=choice
+  const standard=T.make(from,to,slot==='auto'?'day':slot,clock,slot==='exact'&&from===to?'':basis,second)
+  const immediate=now?{at:now.slice(0,16),second:+now.slice(17),timing:undefined}:null
+  const reusable=new Map()
+  for(const r of targets){
+   const auto=slot==='auto'
+   const preserve=(auto||choice.keepClock)&&!!r.clock
+   const mode=preserve?'exact':auto?r.slot||'day':slot
+   let date=standard
+   if(preserve)date=T.make(from,to,'exact',r.clock,from===to?'':basis,r.second)
+   else if(immediate&&auto)date=immediate
+   else if(auto&&r.slot){
+    const why=r.slotReason?basis+' · '+r.slotReason:basis
+    const key=mode+'|'+why
+    date=reusable.get(key)
+    if(!date){
+     date=T.make(from,to,mode,'',why)
+     if(reusable.size<64)reusable.set(key,date)
+    }
+   }
+   setTime(r,date)
+  }
   mark(rows,known)
-  return count
+  return targets.length
+ }
+ function fillDay(rows,period,day,known=[]){
+  if(!T.day(day))throw Error('请指定有效日期')
+  return fill(rows,rows.filter(r=>r.missingDay&&r.period===period&&!r.at),{from:day,basis:'批量补填日期'},known)
  }
  // A review may contain many thousands of rows. Recalculate only the edited
  // item and the corresponding month/category budget buckets on each input.
@@ -71,7 +104,7 @@ const Batch=(()=>{
    else over.delete(key)
   }
   function budget(r,amount,delta){
-   if(!caps||r.kind!=='out')return
+   if(!caps||r.kind!=='out'||T.crossMonth(r))return
    spend(r.at,r.label,amount,delta)
    const group=core.cat(r.label)?.group
    if(group&&group!==r.label)spend(r.at,group,amount,delta)
@@ -88,7 +121,7 @@ const Batch=(()=>{
    let v
    try{
     if(r.note.trim()&&core.valid(r.at)&&core.cat(r.label)?.kind===r.kind)
-     v={at:r.at,label:r.label,kind:r.kind,amount:core.cents(r.amount)}
+     v={at:r.at,timing:r.timing,label:r.label,kind:r.kind,amount:core.cents(r.amount)}
    }catch{}
    cache.set(r,v)
    apply(v,1)
@@ -105,6 +138,6 @@ const Batch=(()=>{
   }
   return {update,read}
  }
- return {mark,year,fillDay,tally}
+ return {mark,year,setTime,fill,fillDay,tally}
 })()
 if(typeof module!=='undefined')module.exports=Batch

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {setTimeout:pause}=require('node:timers/promises')
 module.exports=async({win,wc,run,state,dir})=>{
  const {ipcMain,BrowserWindow}=require('electron')
- const offer={version:'0.1.9',bytes:2097152,hash:'a'.repeat(64),delta:true,online:true}
+ const offer={version:'0.1.10',bytes:2097152,hash:'a'.repeat(64),delta:true,online:true}
  let finish,failDraft=false,checked=0,installs=0
  const events=[]
  const until=async condition=>{
@@ -19,11 +19,13 @@ module.exports=async({win,wc,run,state,dir})=>{
  }
  const shot=async name=>{
   assert.equal(win.isVisible(),false)
-  await pause(230)
-  await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})
-  wc.invalidate();await pause(350)
-  const image=await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})
-  assert.ok(!image.isEmpty())
+  let image
+  for(let i=0;i<7;i++){
+   await pause(350)
+   wc.invalidate()
+   try{image=await wc.capturePage(undefined,{stayHidden:true,stayAwake:true});if(i&&!image.isEmpty())break}catch{}
+  }
+  assert.ok(image&&!image.isEmpty())
   fs.writeFileSync(path.join(dir,name+'.png'),image.resize({width:win.getSize()[0]}).toPNG())
  }
  ipcMain.removeHandler('ledger')

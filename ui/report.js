@@ -14,14 +14,19 @@ const Report=(()=>{
   const stops=s.groups.map(([g,v],i)=>color(g,i)+' '+angle+'% '+(angle+=v*100/s.total)+'%').join(',')
   const top=Math.max(1,...s.trend.map(x=>x[1]))
   const bars=s.trend.map(([t,v])=>{
-   const label=t.length===16?t.slice(-5):t.length===13?t.slice(-2)+' 时':t.length===10?t.slice(5):t
-   return '<button class="barcol" data-filter="'+s.kind+'|t|'+t+'" title="'+t.replace('T',' ')+' · '+B.money(v)+'"><span class="barvalue">'+B.money(v)+'</span><i style="height:'+Math.max(2,v/top*108)+'px"></i><small>'+label+'</small></button>'
+   const label=t==='?'?'时间未定':t.length===16?t.slice(-5):t.length===13?t.slice(-2)+' 时':t.length===10?t.slice(5):t
+   return '<button class="barcol" data-filter="'+s.kind+'|t|'+t+'" title="'+(t==='?'?'时间未定':t.replace('T',' '))+' · '+B.money(v)+'"><span class="barvalue">'+B.money(v)+'</span><i style="height:'+Math.max(2,v/top*108)+'px"></i><small>'+label+'</small></button>'
   }).join('')
   return '<div class="rgrid '+s.kind+'"><section class="rbox"><h3>'+name[s.kind]+'构成</h3><div class="parts"><button class="ring" data-filter="'+s.kind+'|all|" aria-label="全部'+name[s.kind]+'" style="background:'+(s.total?'conic-gradient('+stops+')':'#eee')+'"><span><small>'+name[s.kind]+'合计</small><strong>'+B.money(s.total)+'</strong></span></button><div class="legend">'+(legend||'<p>暂无分类金额</p>')+'</div></div></section><section class="rbox"><h3>'+name[s.kind]+'趋势</h3><div class="rtrend">'+(bars||'暂无流水')+'</div><small>按有记录的时段显示 · 点击柱子查看明细</small></section></div>'
  }
  function markup(rep){
   const {list,sections,summary,ai,provider,missing}=rep
-  return '<article class="report"><section class="rbox intro"><h3>本期摘要</h3><p>'+esc(summary)+'</p>'+(ai?'<h3>AI 解读 · '+esc(provider)+'</h3><p>'+esc(ai)+'</p>':'')+missing.map(s=>'<div class="rnote">'+esc(s)+'</div>').join('')+'</section>'+sections.map(section).join('')+'<section class="rbox rtable"><div class="rhead"><h3>流水明细 <small class="rselection"></small></h3><button data-filter="">显示全部</button></div><div class="rrows">'+[...list].sort((a,b)=>b.at.localeCompare(a.at)).map(r=>'<div class="rrow" data-kind="'+r.kind+'" data-g="'+esc(r.kind==='in'?r.label:B.cat(r.label).group)+'" data-t="'+r.at+'" data-amount="'+r.amount+'"><small>'+(rep.span[0].length===19?B.moment(r):r.at).replace('T',' ')+'</small><span>'+esc(r.note)+'</span><small>'+esc(r.label)+'</small><b class="'+r.kind+'">'+(r.kind==='in'?'+':'−')+B.money(r.amount)+'</b></div>').join('')+'</div><small class="rcount">'+list.length+' 笔</small></section></article>'
+  const lengths=new Map(sections.map(s=>[s.kind,s.trend.find(([k])=>k!=='?')?.[0].length]))
+  const timeKey=r=>{
+   const size=lengths.get(r.kind)
+   return size?B.Time.bucket(r,size):'?'
+  }
+  return '<article class="report"><section class="rbox intro"><h3>本期摘要</h3><p>'+esc(summary)+'</p>'+(ai?'<h3>AI 解读 · '+esc(provider)+'</h3><p>'+esc(ai)+'</p>':'')+missing.map(s=>'<div class="rnote">'+esc(s)+'</div>').join('')+'</section>'+sections.map(section).join('')+'<section class="rbox rtable"><div class="rhead"><h3>流水明细 <small class="rselection"></small></h3><button data-filter="">显示全部</button></div><div class="rrows">'+[...list].sort((a,b)=>b.at.localeCompare(a.at)).map(r=>'<div class="rrow" data-kind="'+r.kind+'" data-g="'+esc(r.kind==='in'?r.label:B.cat(r.label).group)+'" data-t="'+timeKey(r)+'" data-amount="'+r.amount+'"><small title="'+esc(r.timing?.basis)+'">'+esc(B.Time.format(r,false,rep.span[0].length===19))+(B.Time.rough(r)?' <em>约</em>':'')+'</small><span>'+esc(r.note)+'</span><small>'+esc(r.label)+'</small><b class="'+r.kind+'">'+(r.kind==='in'?'+':'−')+B.money(r.amount)+'</b></div>').join('')+'</div><small class="rcount">'+list.length+' 笔</small></section></article>'
  }
  function bind(root){
   const panel=root.querySelector('.report')
@@ -36,7 +41,7 @@ const Report=(()=>{
     if(!row.hidden){count++;amount+=Number(row.dataset.amount)}
    }
    for(const b of panel.querySelectorAll('[data-filter]'))b.classList.toggle('picked',b===button&&!!kind)
-   panel.querySelector('.rselection').textContent=kind?((kind==='in'?'收入':'支出')+' · '+(value||'全部').replace('T',' ')):''
+   panel.querySelector('.rselection').textContent=kind?((kind==='in'?'收入':'支出')+' · '+(value==='?'?'时间未定':value||'全部').replace('T',' ')):''
    panel.querySelector('.rcount').textContent=count+' 笔'+(kind?' · ¥'+(amount/100).toFixed(2):'')
    panel.querySelector('.rtable').scrollIntoView({block:'nearest',behavior:'instant'})
   }
@@ -47,7 +52,7 @@ const Report=(()=>{
  }
  function csv(rep){
   const field=s=>'"'+String(s).replace(/^[\s]*[=+@\-\t\r]/,x=>"'"+x).replaceAll('"','""')+'"'
-  return '\uFEFF日期,收支,分类,说明,金额\r\n'+rep.list.map(r=>[(rep.span[0].length===19?B.moment(r):r.at).replace('T',' '),name[r.kind],r.label,r.note,B.decimal(r.amount)].map(field).join(',')).join('\r\n')
+  return '\uFEFF日期,收支,分类,说明,金额,时间依据\r\n'+rep.list.map(r=>[B.Time.csv(r,rep.span[0].length===19),name[r.kind],r.label,r.note,B.decimal(r.amount),r.timing?.basis||''].map(field).join(',')).join('\r\n')
  }
  return {markup,bind,download,csv,esc,name}
 })()

@@ -28,7 +28,13 @@ function startReview(result){
  review.tally=Batch.tally(rows,state.rows,state.limits)
  if(ai)ai.running=!!ai.count
  drawReview()
- if(ai?.running)runSuggestions(review)
+ if(!askForDates())beginSuggestions()
+}
+function beginSuggestions(){
+ if(review?.ai?.running&&!review.ai.started){
+  review.ai.started=true
+  runSuggestions(review)
+ }
 }
 function stopSuggestions(item){
  const ai=item?.ai
@@ -60,7 +66,8 @@ function updateProgress(){
 }
 const localReason=/^(?:未识别分类|有多个可能分类|关键词匹配|模型分类|模型未确定|使用原始分类|沿用你的修正|手动分类)/
 function reviewHint(r){
- return r.source+' · '+r.why.join(' · ')
+ const when=r.missingDay?['待选日期',r.clock||r.slotReason].filter(Boolean).join(' · '):r.timing?.basis
+ return [r.source,when,...r.why].filter(Boolean).join(' · ')
 }
 function explainLabel(r,reason){
  r.why=r.why.filter(w=>!localReason.test(w))
@@ -105,11 +112,13 @@ async function runSuggestions(item){
  }
 }
 function dateTools(){
- const byPeriod=new Map()
+ let missing=0,onlyDay=0,cross=0
  let inferred=0,periodCount=0,earliest='9999',latest=''
  for(const r of review.rows){
   if(r.inferredDate)inferred++
-  if(r.missingDay)byPeriod.set(r.period,(byPeriod.get(r.period)||0)+1)
+  if(r.missingDay&&(!r.blocked||r.dateOnlyError))missing++
+  if(r.at&&r.timing?.slot==='day'&&!r.blocked)onlyDay++
+  if(B.Time.crossMonth(r))cross++
   if(r.period&&r.groupDate&&r.at){
    const year=r.at.slice(0,4)
    periodCount++
@@ -120,10 +129,9 @@ function dateTools(){
  const dates=[]
  if(inferred)dates.push(`<div class="flex">${numberLabel(inferred)} 笔日期缺年，起始年 <input id="reviewYear" type="number" min="1900" max="2199" value="${review.year}" aria-label="缺省起始年">${btn('yearApply','应用年份','','outline')}<span class="sub">跨年顺延，保留已指定的年份</span></div>`)
  if(periodCount)dates.push(`<div>${numberLabel(periodCount)} 笔沿用学期日期（${earliest}${latest===earliest?'':' – '+latest}），请核对年份。</div>`)
- if(byPeriod.size){
-  const pairs=[...byPeriod].map(([term,n])=>[term,term+' · '+n+' 笔'])
-  dates.push(`<div class="flex">仅有时段，暂未选中 <select id="undatedTerm" aria-label="待补时段">${options(pairs,review.term)}</select><input type="date" id="fillDay" min="1900-01-01" max="2199-12-31" aria-label="补填日期" value="${E(review.day)}">${btn('bulkDate','补日期并选中有效项','','outline')}</div>`)
- }
+ if(missing)dates.unshift(`<div class="flex">${numberLabel(missing)} 笔没有确定日期，暂未计入。${btn('whenMissing','选择大致时间','calendar-clock','link')}</div>`)
+ if(onlyDay)dates.push(`<div class="flex">${numberLabel(onlyDay)} 笔没写几点，可只记日期或范围。<select id="slotForAll" aria-label="批量选择时段">${options([['','补充时段…'],...B.Time.days.slice(1).map(s=>[s,s])],'')}</select>${btn('whenSlots','应用时段','','outline')}</div>`)
+ if(cross)dates.push(`<div>${numberLabel(cross)} 笔跨月，计入覆盖整个范围的统计，不占用某一个月的预算。</div>`)
  return dates.length?'<div class="date-tools">'+dates.join('')+'</div>':''
 }
 function reviewIndices(){
@@ -135,12 +143,13 @@ function reviewLine(i){
  const r=review.rows[i]
  return `<div class="review ${r.selected?'':'skip'}" data-index="${i}">
  <div class="reviewfields"><input type="checkbox" data-key="selected" aria-label="计入" ${r.selected?'checked':''}>
- <input type="datetime-local" data-key="at" aria-label="时间" value="${E(r.at)}">
+ ${reviewTime(r,i)}
  <select data-key="kind" aria-label="收支">${kindOpts(r.kind)}</select>
  <input data-key="note" value="${E(r.note)}" maxlength="180" aria-label="说明" placeholder="说明">
  <input data-key="amount" inputmode="decimal" value="${E(r.amount)}" aria-label="金额" placeholder="金额 ≥ 0">
  <select data-key="label" aria-label="分类">${categoryOptions(r.kind,r.label)}</select></div>
  <div class="hint sub"><span class="grow reason" title="${E(r.source)}">${E(reviewHint(r))}</span>
+ ${!B.Time.rough(r)&&r.at?btn('whenRow','改为大致时间','','link','data-id="'+i+'"'):''}
  <label class="check"><input type="checkbox" data-key="learn" ${r.learn?'checked':''}>记住分类</label></div></div>`
 }
 function drawReview(){
@@ -165,17 +174,13 @@ function editReview(e){
  const key=e.target.dataset.key
  if(!key){
   if(e.target.id==='reviewYear')reviewTotals()
-  if(e.target.id==='undatedTerm')review.term=e.target.value
-  if(e.target.id==='fillDay')review.day=e.target.value
   return
  }
  const box=e.target.closest('.review'),r=review.rows[box.dataset.index]
  r[key]=e.target.type==='checkbox'?e.target.checked:e.target.value
  if(key==='selected')r.touched=true
  if(key==='at'){
-  r.second=0
-  delete r.inferredDate;delete r.missingDay;delete r.groupDate
-  r.why=r.why.filter(s=>!s.includes('只写了时段')&&!s.includes('推定年份')&&!s.startsWith('沿用日期行')&&s!=='日期无效')
+  Batch.setTime(r,{at:r.at,second:0,timing:undefined})
   if(!r.why.includes('手动填写日期'))r.why.unshift('手动填写日期')
  }
  if(['label','kind','note','learn'].includes(key))r.edited=true
@@ -212,8 +217,8 @@ async function reviewAction(action,id){
   if(review.revision!==state.revision)throw Error('账本已经改变，请重新核对')
   const items=[]
   for(const r of review.rows)if(r.selected){
-   const {at,second,kind,note,amount,label,learn,source}=r
-   items.push({at,second,kind,note,amount,label,learn,source})
+   const {at,second,timing,kind,note,amount,label,learn,source}=r
+   items.push({at,second,timing,kind,note,amount,label,learn,source})
   }
   const item=review
   await flush()
@@ -240,10 +245,6 @@ async function reviewAction(action,id){
   Batch.year(review.rows,year,state.rows)
   review.year=year
  }
- if(action==='bulkDate'){
-  Batch.fillDay(review.rows,val('undatedTerm'),val('fillDay'),state.rows)
-  review.day=''
- }
- if(['yearApply','bulkDate','all','none'].includes(action))review.tally=Batch.tally(review.rows,state.rows,state.limits)
+ if(['yearApply','all','none'].includes(action))review.tally=Batch.tally(review.rows,state.rows,state.limits)
  drawReview()
 }

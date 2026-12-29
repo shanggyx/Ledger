@@ -16,7 +16,7 @@ const dateName=s=>s.slice(0,4)+' 年 '+Number(s.slice(5,7))+' 月 '+Number(s.sli
 const tag=(g,ic,color)=>`<span class="badge" title="${E(g)}" style="--tone:${color};--tint:${color}16">${icon(ic)}</span>`
 const modalButton=(action,title)=>btn(action,title,'','primary')
 let state,session,screen='home',tab='overview',unit='month',at=B.stamp(),from=at.slice(0,8)+'01',to=at.slice(0,10)
-let mode='out',activeReport='',q='',kind='',group='',page=0,sort='new',allTime=false,files=[],draft='',force='',localOnce=false,timer,saving,pending=false
+let mode='out',activeReport='',q='',kind='',group='',page=0,sort='new',allTime=false,partialOnly=false,files=[],draft='',force='',localOnce=false,timer,saving,pending=false
 let past=[],future=[],setting='general',toastTimer,authMode='login',review=null,selectedId='',nextLiveChange=0,busyAI=false,closed=false
 const periodNames=[['live','实时'],['hour','小时'],['day','日'],['week','周'],['month','月'],['year','年'],['custom','自定义']]
 const pinned=()=>screen==='reports'&&activeReport&&state?.reports.find(r=>r.id===activeReport)
@@ -31,6 +31,7 @@ function toast(message,undo=false){
 }
 function error(e){
  const message=e.message||String(e)
+ if(whenPickerPanel.open){$('#whenError').textContent=message;return}
  if(dlg.open){$('#dialogError').textContent=message;return}
  if($('#authError')){$('#authError').textContent=message;return}
  toast(message)
@@ -42,7 +43,7 @@ function dialog(title,body,actions='',wide=false){
  if(!dlg.open)dlg.showModal()
  dlg.querySelector('.inside').scrollTop=0
 }
-function dismiss(){stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
+function dismiss(){closeWhen(false);stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
 function resetView(){
  clearTimeout(timer);releaseEditor(false)
  screen='home';tab='overview';unit='month';at=B.stamp();from=at.slice(0,8)+'01';to=at.slice(0,10)
@@ -112,11 +113,11 @@ function nav(){
  $('#notice').innerHTML=state.reminder?icon('bell')+'今天还没有流水，记得记一笔。<span class="grow"></span>'+btn('new','现在记账','','link')+btn('ack','今日忽略'):''
  $('[data-do=back]').disabled=!past.length;$('[data-do=forward]').disabled=!future.length
 }
-function view(){return {screen,tab,unit,at,from,to,mode,activeReport,q,kind,group,page,sort,allTime,setting}}
+function view(){return {screen,tab,unit,at,from,to,mode,activeReport,q,kind,group,page,sort,allTime,partialOnly,setting}}
 function move(dir){
  const a=dir==='back'?past:future,b=dir==='back'?future:past
  if(!a.length)return
- b.push(view());({screen,tab,unit,at,from,to,mode,activeReport,q,kind,group,page,sort,allTime,setting}=a.pop());render()
+ b.push(view());({screen,tab,unit,at,from,to,mode,activeReport,q,kind,group,page,sort,allTime,partialOnly,setting}=a.pop());render()
 }
 function go(id,t){
  past.push(view());past=past.slice(-40);future=[];screen=id
@@ -125,7 +126,7 @@ function go(id,t){
  if(id==='reports'){activeReport='';mode='out'}
  render()
 }
-function clearFilters(){q=kind=group='';sort='new';allTime=false;page=0}
+function clearFilters(){q=kind=group='';sort='new';allTime=partialOnly=false;page=0}
 function tabs(list,cur,action){
  return '<div class="tabs">'+list.map(([id,title])=>btn(action,title,'',cur===id?'sel':'','data-id="'+id+'"')).join('')+'</div>'
 }
@@ -146,7 +147,7 @@ function rangeLabel(){
 function validPeriod(){try{B.range(span());return true}catch{return false}}
 function line(r){
  const c=B.cat(r.label)
- return btn('edit',tag(c.group,c.icon,c.color)+`<span class="grow"><b class="clip">${E(r.note)}</b><span class="sub clip">${c.group} · ${r.label}${r.learn?' · 已记忆':''}</span></span><span class="time">${(unit==='live'?B.moment(r):r.at).slice(5).replace('T',' ')}</span><b class="amount ${r.kind}">${r.kind==='in'?'+':'−'}${B.money(r.amount)}</b>${icon('chevron-right')}`,'','line','data-id="'+r.id+'"')
+ return btn('edit',tag(c.group,c.icon,c.color)+`<span class="grow"><b class="clip">${E(r.note)}</b><span class="sub clip">${c.group} · ${r.label}${r.learn?' · 已记忆':''}${B.Time.rough(r)?' <span class="when-tag" title="'+E(r.timing.basis)+'">'+(B.Time.broad(r)?'日期范围':r.timing.slot==='day'?'仅日期':'约 '+r.timing.slot)+'</span>':''}</span></span><span class="time" title="${E(r.timing?.basis)}">${E(B.Time.format(r,true,unit==='live'))}</span><b class="amount ${r.kind}">${r.kind==='in'?'+':'−'}${B.money(r.amount)}</b>${icon('chevron-right')}`,'','line','data-id="'+r.id+'"')
 }
 function distribution(rows){
  const expenses=rows.filter(r=>r.kind==='out'),total=B.sum(expenses)
@@ -155,13 +156,17 @@ function distribution(rows){
  const color=g=>B.groups.find(x=>x[0]===g)[2]
  return `<div class="distribution">${groups.map(([g,v])=>'<div title="'+g+' '+B.money(v)+'" style="background:'+color(g)+';width:'+(total?v/total*100:0)+'%"></div>').join('')}</div>`+groups.map(([g,v])=>btn('filterGroup',`<i class="dot" style="--tone:${color(g)}"></i><span class="grow">${g}</span><b>${B.money(v)}</b><span class="sub">${total?Math.round(v/total*100)+'%':'—'}</span>`,'','stat','data-id="'+g+'"')).join('')
 }
+function partialNotice(range){
+ const n=state.rows.reduce((sum,r)=>sum+(B.Time.overlap(r,range)?1:0),0)
+ return n?`<div class="when-notice sub">${icon('calendar-range')}${numberLabel(n)} 笔只记了大致时间，无法确定是否在本期，未计入本期合计。${btn('roughList','查看这些流水','','link')}</div>`:''
+}
 function home(withInput=true){
  const header=heading('收支记录',btn('undo','撤回','undo-2','outline',state.undo?'title="'+E(state.undo.title)+' Ctrl+Z"':'disabled')+btn('import','导入账单','folder-input','outline'))+tabs([['overview','整体概览'],['list','流水明细']],tab,'tab')+periods()
  if(!validPeriod())return header+empty('请检查起止时间，结束不能早于开始','calendar-x')
  if(tab==='list')return header+listView()
  const range=span(),rows=state.rows.filter(r=>B.inside(r,range)).sort((a,b)=>b.at.localeCompare(a.at)),s=B.stats(rows)
  return header+`<section class="hero"><div class="label flex">${icon('calendar-days')}${rangeLabel()} · ${rows.length} 笔</div><h2><span style="font-size:19px">支出</span> ${B.money(s.expense)}</h2><p>收入 <b>${B.money(s.income)}</b> 差额 <b>${B.money(s.net)}</b></p><div class="flex">${btn('new','记一笔','plus','primary')}${btn('reports','本期报告','chart-column','outline')}</div></section>
- ${withInput?composer():''}
+ <div id="whenPartial">${partialNotice(range)}</div>${withInput?composer():''}
  <div class="grid"><section class="card">${cardhead('最近流水　<span class="count">'+rows.length+' 笔</span>',btn('list','查看本期明细'+icon('chevron-right'),'','link'))}${rows.slice(0,6).map(line).join('')||empty('本期暂无流水，在上方输入第一笔吧','notebook-pen')}</section>
  <div class="stack"><section class="card">${cardhead('支出分布',btn('budget','分类预算'+icon('chevron-right'),'','link'))}${distribution(rows)}</section>${budgetAlert()}</div></div>`
 }
