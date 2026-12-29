@@ -78,10 +78,7 @@ function commit(next){
 }
 const providers=()=>clients.ids.map(id=>clients.describe(id,executable))
 function preferences(){
- const p=book.prefs
- // Keep explicit choices. Legacy accounts used the local default even after adding GPT.
- const useGPT=p.provider==='local'&&!p.choseReportModel&&api.describe('gpt-api').ready
- return {...p,provider:useGPT?'gpt-api':p.provider,intake:p.intake||'gpt-api'}
+ return L.activePreferences(book.prefs,api.describe('gpt-api').ready)
 }
 function snapshot(){
  openVault()
@@ -124,7 +121,7 @@ async function changeVersion(action,p){
  const install=action==='install'
  if(install){
   if(!app.isPackaged||hidden||!fs.existsSync(path.join(path.dirname(process.execPath),'Ledger.install.ini')))throw Error('请使用安装版进行更新。便携版请从 GitHub Releases 下载新版。')
-  if(!p.confirmed||!latest||p.version!==latest.version)throw Error('请重新检查并确认更新版本')
+  if(p.confirmed!==true||!latest||p.version!==latest.version||p.hash!==latest.hash||p.delta!==latest.delta)throw Error('请重新检查并确认更新版本')
   if(accounts.active>1||working||ticking)throw Error('请等待正在进行的账本操作完成后重试')
  }
  autoController?.abort()
@@ -152,6 +149,9 @@ async function changeVersion(action,p){
   win.allowClose=true
   setImmediate(()=>app.quit())
   return true
+ }catch(e){
+  if(!signal.aborted)latest=null
+  throw e
  }finally{
   if(!leavingForUpdate){installingFiles=false;updateController=null;if(!hidden&&!win.isDestroyed())win.setProgressBar(-1)}
  }
@@ -244,14 +244,15 @@ async function handle(action,p){
   InputLimits.assertCount(files.length+InputLimits.usage(input,[]).links,caps)
   stopIntake()
   const result=await worker({input,files,caps,force:['in','out'].includes(p.force)?p.force:''})
-  if(p.intake==='gpt-api'&&result.rows.length){
-   const info=api.describe('gpt-api')
-   if(!info.ready)result.ai={error:'GPT API 未配置，已使用本机分类。可在模型服务中添加密钥。'}
+  const service=L.classificationService(preferences(),p.intake)
+  if(service!=='local'&&result.rows.length){
+   const info=clients.describe(service,executable)
+   if(!info.ready)result.ai={error:info.label+' 未配置，已使用本机分类。请检查模型服务。'}
    else if(hidden&&!test)result.ai={error:'隔离验证不调用外部模型'}
    else{
     stopIntake()
-    intakeJob=IntakeAI.create(result.rows)
-    result.ai={...intakeJob.info(),model:info.model}
+    intakeJob=IntakeAI.create(result.rows,service)
+    result.ai={...intakeJob.info(),model:info.model,service:info.label}
     if(!result.ai.count)stopIntake()
     else keepIntake()
    }
@@ -263,7 +264,7 @@ async function handle(action,p){
   const job=intakeJob
   keepIntake()
   const chunk=await job.next(test?require('./tests/gpt-fixture.cjs'):undefined)
-  if(job!==intakeJob)throw Error('本轮 GPT 核对已停止')
+  if(job!==intakeJob)throw Error('本轮分类已停止')
   if(chunk.finished)stopIntake()
   return chunk
  }
@@ -294,7 +295,11 @@ async function handle(action,p){
    if(L.guardRequired(book,action,p))await L.verify(accounts,book,p,action)
    const change=L.apply(book,action,p)
    commit(change.next);alerts=change.alerts;title=change.title
-  }else if(action==='prefs')commit({...book,prefs:L.preferences(book.prefs,p)})
+  }else if(action==='model'){
+   const prefs=L.selectModel(book.prefs,p.provider)
+   stopIntake()
+   commit({...book,prefs})
+  }else if(action==='prefs')commit({...book,prefs:L.preferences(book.prefs,p,api.describe('gpt-api').ready)})
   else if(action==='inputCaps'){
    const caps=InputLimits.validate(p.caps)
    InputLimits.assertBatch(vault.read('draft',''),[],caps)
@@ -302,6 +307,7 @@ async function handle(action,p){
   }else if(action==='guard'){await L.verify(accounts,book,p,action);commit(L.setGuard(book,p))}
   else if(action==='ack')commit({...book,ack:B.stamp().slice(0,10)})
   else if(action==='client'){
+   stopIntake()
    const dir=clients.configure(p.id,p.location,executable)
    vault.write('clients',{...vault.read('clients',{}),[p.id]:dir})
   }else if(action==='key'){
@@ -318,7 +324,7 @@ async function handle(action,p){
 ipcMain.handle('ledger',async(e,action,p,generation)=>{
  try{
   if(!trusted(e)||storageError)throw Error(storageError||'来源无效')
-  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','suggest','draft','add','edit','remove','undo','limits','prefs','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
+  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','report','export','check','install'].includes(action))throw Error('未知操作')
   if(moveController||pendingStorage)throw Error('正在检查或迁移工作区，请稍候')
   if(leavingForUpdate||updateController&&action!=='state'&&action!=='draft')throw Error('更新正在进行，请稍候')
   if(p?.confirmed!==true){
@@ -369,8 +375,9 @@ async function tick(){
    // Keep the reminder and account timers responsive during slow network requests.
    update.check(base,app.getVersion(),true,process.execPath,{fetch:fetchUpdate,signal:c.signal}).then(offer=>{
     if(c.signal.aborted||updateController||leavingForUpdate||user!==accounts.user||!book?.prefs.automatic)return
+    const prior=latest
     latest=offer
-    if(latest)notify('update')
+    if(prior||latest)notify('update')
    }).catch(e=>{
     if(!c.signal.aborted){
      checked=Date.now()-21600000+300000

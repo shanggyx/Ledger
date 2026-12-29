@@ -1,6 +1,16 @@
 'use strict'
 // Append a release at the top. Older reports ship with every installation.
 const releases=[
+ {version:'0.1.8',date:'2026-12-29',title:'统一模型设置与一键更新',
+  features:[
+   '在「设置 → 模型服务」只需选择一次「收支总结」。导入分类和总结共用所选服务，选「本机统计」即可全部在本机处理。',
+   '右上角出现新版时，点击即可保存文字草稿、下载、校验、安装并自动重启。进度留在当前页，安装开始前可以取消。'
+  ],
+  fixes:[
+   '有未提交的附件、预算或设置时，更新前会先提醒。取消更新或连接失败时保留当前输入。',
+   '缩短自定义日期范围框，让日历图标靠近日期。概览、流水明细和报告同步调整。',
+   '修正窄窗口下更新按钮挤占搜索和窗口控制区的问题。'
+  ]},
  {version:'0.1.7',date:'2026-12-29',title:'长账单、GPT 实时分类与存档迁移',
   features:[
    '核对时默认使用 GPT API。按收支方向和说明去重，分批显示进度，可随时停止或手动改分类。金额、日期由本机处理。',
@@ -63,7 +73,7 @@ function updates(){
  const channel='GitHub Releases'
  const status=state.latest?'发现 v'+E(state.latest.version)+' · '+(state.latest.delta?'增量更新':'完整安装包')+' · '+downloadSize(state.latest.bytes)+' · '+channel:'当前版本 v'+E(state.version)+' · '+channel+(state.checked?' · 已是最新版本':'')+receipt
  const actions=btn('check','检查更新','refresh-cw','primary')+btn('nav','设置','settings-2','outline','data-id="settings"')
- return heading('更新日志',actions)+'<div id="updateStatus" class="flex sub"><span class="grow">'+status+'</span>'+(state.latest?btn('install','查看更新','download','outline'):'')+'</div><section id="updatePane" class="card upgrade-box" aria-label="在线更新" hidden></section><div class="timeline">'+releases.map(r=>`<section class="release card">
+ return heading('更新日志',actions)+'<div id="updateStatus" class="flex sub"><span class="grow">'+status+'</span>'+(state.latest?btn('quickUpdate','更新并重启','download','outline','data-id="'+E(state.latest.version)+'"'):'')+'</div><div class="timeline">'+releases.map(r=>`<section class="release card">
   <div class="flex"><span class="version">v${E(r.version)}</span>${r.version===state.version?'<span class="latest">当前版本</span>':''}<span class="grow"></span><time class="sub">${E(r.date)}</time></div>
   <h2>${E(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].filter(([key])=>r[key].length).map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+E(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
 }

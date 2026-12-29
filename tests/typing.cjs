@@ -8,7 +8,9 @@ if(!process.versions.electron){
  const dir=fs.mkdtempSync(path.join(qa,'typing-'))
  const env={...process.env,LEDGER_TYPE_DIR:dir,TEMP:dir,TMP:dir,ELECTRON_NO_ATTACH_CONSOLE:'1'}
  delete env.ELECTRON_RUN_AS_NODE
- const p=spawnSync(require('electron'),[__filename,'--noerrdialogs','--disable-crash-reporter','--user-data-dir='+dir],{windowsHide:true,env,stdio:'inherit',timeout:300000})
+ const scale=process.env.LEDGER_SCALE
+ if(scale)assert.ok(['1','1.25','1.5','1.75','2'].includes(scale))
+ const p=spawnSync(require('electron'),[__filename,...(scale?['--force-device-scale-factor='+scale]:[]),'--noerrdialogs','--disable-crash-reporter','--user-data-dir='+dir],{windowsHide:true,env,stdio:'inherit',timeout:300000})
  console.log(dir)
  if(p.error)throw p.error
  process.exitCode=p.status??1

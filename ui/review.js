@@ -1,13 +1,23 @@
 'use strict'
 const reviewSize=30
-const intakeChoices=[['gpt-api','GPT API'],['local','本机识别']]
+function intakeService(){
+ return localOnce||state.prefs.needsModelSave?'local':state.prefs.provider||'local'
+}
 function intakeHint(){
  const el=$('#aiHint')
  if(!el)return
- const ready=state.providers?.some(x=>x.id==='gpt-api'&&x.ready)
- el.textContent=val('intakeMode')==='local'?'仅在本机解析和分类':ready?
-  '核对时向 GPT API 发送去重后的项目说明和收支方向，可能计费。原文件留在本机。':
-  'GPT API 尚未配置，将在本机分类。可在设置 → 模型服务中添加密钥。'
+ const service=state.providers?.find(x=>x.id===state.prefs.provider)
+ if(!service){el.textContent='分类和总结都在本机完成';return}
+ if(state.prefs.needsModelSave){
+  el.innerHTML='分类暂用本机规则，重新保存模型选择后与总结共用服务。'+btn('models','模型设置','','link')
+  return
+ }
+ if(localOnce){
+  el.innerHTML='本次只在本机分类。'+btn('restoreModel','恢复 '+E(service.label),'','link')
+  return
+ }
+ el.textContent=service.ready?'分类时向 '+service.label+' 发送去重后的项目说明和收支方向，可能计费。原文件留在本机。':
+  service.label+' 尚未配置，将在本机分类。可在设置 → 模型服务中配置。'
 }
 function startReview(result){
  const {rows,ai}=result
@@ -30,11 +40,11 @@ function progressLabel(){
  const ai=review.ai
  if(!ai)return ''
  const done=numberLabel(ai.done||0),count=numberLabel(ai.count||0)
- if(ai.stopped)return '已停止 GPT 分类 · 已核对 '+done+' / '+count+' 项，其余保留本机分类'
+ if(ai.stopped)return '已停止 '+ai.service+' 分类 · 已处理 '+done+' / '+count+' 项，其余保留本机分类'
  if(ai.error)return (ai.done?'已有 '+done+' 项返回。':'')+ai.error
- if(!ai.count)return '已有指定分类或没有可发送的说明，无需调用 GPT API'
- if(ai.finished)return 'GPT API 已核对 '+count+' 个不同项目 · 采用 '+numberLabel(ai.used||0)+' 笔建议'
- return 'GPT API 正在分类 · '+done+' / '+count+' 个不同项目 · 第 '+(1+ai.batch)+' / '+ai.batches+' 批'
+ if(!ai.count)return '已有指定分类或没有可发送的说明，无需调用模型'
+ if(ai.finished)return ai.service+' 已处理 '+count+' 个不同项目 · 采用 '+numberLabel(ai.used||0)+' 笔建议'
+ return ai.service+' 正在分类 · '+done+' / '+count+' 个不同项目 · 第 '+(1+ai.batch)+' / '+ai.batches+' 批'
 }
 function updateProgress(){
  const ai=review.ai,bar=$('#aiStatus')
@@ -48,7 +58,7 @@ function updateProgress(){
  bar.querySelector('[data-do=stopSuggest]').hidden=!ai.running
  bar.querySelector('[data-do=retrySuggest]').hidden=!(ai.error&&ai.id&&!ai.stopped)
 }
-const localReason=/^(?:未识别分类|有多个可能分类|关键词匹配|GPT API|使用原始分类|沿用你的修正|手动分类)/
+const localReason=/^(?:未识别分类|有多个可能分类|关键词匹配|模型分类|模型未确定|使用原始分类|沿用你的修正|手动分类)/
 function reviewHint(r){
  return r.source+' · '+r.why.join(' · ')
 }
@@ -73,9 +83,9 @@ async function runSuggestions(item){
      if(!r||r.edited||r.learn||r.kind!==u.kind)continue
      if(u.label){
       r.label=u.label;ai.used++
-      explainLabel(r,'GPT API 分类')
+      explainLabel(r,'模型分类 · '+ai.service)
       item.tally.update(r)
-     }else explainLabel(r,'GPT API 未确定，保留本机分类')
+     }else explainLabel(r,'模型未确定，保留本机分类')
      const box=visible.get(i)
      if(box){
       box.querySelector('[data-key=label]').value=r.label
@@ -90,7 +100,7 @@ async function runSuggestions(item){
  }catch(e){
   if(!ai.running||review!==item)return
   ai.running=false
-  ai.error='GPT 分类中断，未返回的项目沿用本机分类。'+String(e.message||'请检查网络连接').slice(0,160)
+  ai.error=ai.service+' 分类中断，未返回的项目沿用本机分类。'+String(e.message||'请检查网络连接').slice(0,160)
   updateProgress();reviewTotals()
  }
 }
@@ -137,7 +147,7 @@ function drawReview(){
  const {rows,issues,ai,subset}=review
  const pages=Math.max(1,Math.ceil((subset||rows).length/reviewSize))
  review.page=Math.max(0,Math.min(pages-1,review.page))
- const status=ai?`<div class="ai-status" id="aiStatus"><span role="status" class="grow"></span><progress aria-label="GPT 核对进度" hidden></progress>${btn('stopSuggest','停止，保留已有结果','','link')}${btn('retrySuggest','继续重试','','link')}</div>`:''
+ const status=ai?`<div class="ai-status" id="aiStatus"><span role="status" class="grow"></span><progress aria-label="模型分类进度" hidden></progress>${btn('stopSuggest','停止，保留已有结果','','link')}${btn('retrySuggest','继续重试','','link')}</div>`:''
  const summary=`<div class="review-summary flex"><span id="totals" class="grow"></span>${btn('unchecked',subset?'返回全部':'查看未选','','link')}${btn('all',subset?'选中这些':'全选','','link')}${btn('none',subset?'取消这些':'全不选','','link')}</div>`
  const pager=pages<=1?'':`<div class="review-pages flex">${btn('reviewPage','','chevron-left','outline','aria-label="上一页" data-id="-1" '+(!review.page?'disabled':''))}<input id="reviewPage" type="number" aria-label="跳转到页" min="1" max="${pages}" value="${review.page+1}"> / ${pages} ${btn('reviewPage','','chevron-right','outline','aria-label="下一页" data-id="1" '+(review.page+1>=pages?'disabled':''))}</div>`
  const warnings=issues.length?'<div class="alert">'+E(issues.join('\n'))+'</div>':''

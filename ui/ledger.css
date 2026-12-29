@@ -20,6 +20,12 @@ aside .ping{margin-left:auto;border-radius:10px;font-size:11px;color:#b13d19;bac
 .link{color:var(--mark)}.bar{margin-bottom:14px}.bar h1{line-height:1.4}
 .period{gap:10px;margin-bottom:17px;display:flex;align-items:center;flex-wrap:wrap}
 .period .link{font-size:13px;gap:5px}.period .dates input{height:29px}
+.period .dates input[type=date]{width:101px;padding:3px 1px 3px 4px;font-variant-numeric:tabular-nums}
+.period .date-range{gap:3px}
+.period .date-range span{font-size:13px;color:var(--muted)}
+.period .dates input::-webkit-calendar-picker-indicator{margin:0;padding:4px;width:14px;height:14px;cursor:pointer;background-position:center;background-size:14px 14px;border-radius:5px}
+.period .dates input::-webkit-calendar-picker-indicator:hover{background-color:var(--pale)}
+.period .dates input:focus-visible{outline:1px solid #edac86;outline-offset:0}
 .hero{min-height:176px;padding:21px 26px}.hero h2{font-size:30px;letter-spacing:-.6px}.hero .label{font-size:13px;margin:0}.hero p{font-size:14px;max-width:72%;margin:4px 0 16px}
 .hero p b{font-weight:600;margin-right:15px}.hero p b:last-child{margin:0}
 .hero .flex{flex-wrap:wrap}.hero .label svg{margin-right:1px}
@@ -85,7 +91,9 @@ dialog .inside input{margin:0}.alert{border-radius:10px;background:#fff3e6;color
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 #aiHint{color:#807b74;font-size:12px;line-height:1.6;margin:7px 0 0 1px}
-#intakeMode{color:var(--mark);background:#fff9f5}
+.compose #aiHint .link{color:var(--mark);font-size:12px;padding:1px 6px;margin-left:5px}
+.settings .model-note{padding:12px 0 14px;line-height:1.75;border-bottom:1px solid var(--line)}
+.settings .alert+.model-note{margin-top:4px}
 .review-head{position:sticky;top:-5px;z-index:1;background:white}
 .review-summary{background:white;border-bottom:1px solid var(--line);padding:6px 0;flex-wrap:wrap;font-size:13px}
 .review-summary button,.ai-status button{padding:5px 6px;font-size:13px}

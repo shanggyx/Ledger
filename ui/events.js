@@ -43,6 +43,7 @@ async function click(action,id,button){
  }
  if(action==='page'){page+=Number(id);renderList();main.scrollTop=0;return}
  if(action==='preview')return preview()
+ if(action==='restoreModel'){localOnce=false;intakeHint();return}
  if(['examples','exampleType','copyExample','template','useLocal'].includes(action))return exampleAction(action,id)
  if(action==='changeWorkspace')return changeWorkspace()
  if(action==='browseWorkspace')return browseWorkspace()
@@ -94,11 +95,11 @@ async function click(action,id,button){
  }
  if(action==='saveGeneral'){
   if(checked('autoAI')&&state.prefs.provider==='local')throw Error('请先在模型服务中选择外部模型')
-  return change('prefs',{...state.prefs,remind:checked('remind'),time:val('time'),frequency:val('frequency'),autoAI:checked('autoAI'),automatic:checked('automatic')})
+  return change('prefs',{remind:checked('remind'),time:val('time'),frequency:val('frequency'),autoAI:checked('autoAI'),automatic:checked('automatic')})
  }
  if(action==='saveAI'){
-  await change('prefs',{...state.prefs,intake:val('intakeProvider'),choseReportModel:true,provider:val('provider'),autoAI:state.prefs.provider===val('provider')&&state.prefs.autoAI},'已更新模型选择')
-  intakeMode=''
+  await change('model',{provider:val('provider')},'已保存，记账分类和总结将使用同一服务')
+  localOnce=false
   return
  }
  if(action==='client'){
@@ -121,8 +122,7 @@ async function click(action,id,button){
   return change('key',{id,key:clear?'':val('secret'),model:val('model'),clear,confirmed:!!sensitive},clear?'已清除保存的密钥':'模型配置已更新')
  }
  if(action==='check')return beginUpdate(false)
- if(action==='install')return askToUpgrade()
- if(action==='installNow')return beginUpdate(true)
+ if(action==='quickUpdate'||action==='installNow')return startUpgrade(action,id)
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-do]')
@@ -145,7 +145,6 @@ document.addEventListener('change',e=>{
  const v=e.target.value,id=e.target.id
  if(id==='verify')$('#pinBox').hidden=v!=='pin'
  if(id==='force')force=v
- if(id==='intakeMode'){intakeMode=v;intakeHint()}
  if(id==='remember')$('#days').disabled=!e.target.checked
  if(['at','from','to','hour'].includes(id)){
   if(id==='at')at=(v||B.stamp().slice(0,10))+at.slice(10)
@@ -161,7 +160,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{
  if(confirmation.open){if(e.repeat&&e.key==='Enter')e.preventDefault();return}
  if(e.isComposing||e.repeat)return
- if(e.key==='Escape'&&screen==='updates'&&!dlg.open&&!$('#updatePane')?.hidden){
+ if(e.key==='Escape'&&!dlg.open&&!$('#updatePane').hidden){
   e.preventDefault();return upgradeUI?cancelUpdate():showUpdatePane('')
  }
  if(dlg.open){
@@ -182,7 +181,7 @@ api.listen(async reason=>{
    await flush();closed=true;api.window('flushed');return
   }
   if(reason==='lock'){if(upgradeUI)stopProgress();finishConfirmation?.(false);dismiss();return boot()}
-  if(!state)return
+  if(!state||upgradeUI&&reason==='update')return
   const fresh=await send('state')
   if(!state||state.session.generation!==fresh.session.generation)return
   state=fresh;nav();icons()
@@ -194,7 +193,7 @@ api.listen(async reason=>{
  }catch(e){error(e)}
 })
 function refreshLive(){
- if(!state||unit!=='live'||pinned()||busyAI||dlg.open||confirmation.open||!['home','reports'].includes(screen))return
+ if(upgradeUI||!state||unit!=='live'||pinned()||busyAI||dlg.open||confirmation.open||!['home','reports'].includes(screen))return
  const next=B.precise()
  if(next===at)return
  const changed=next<at||next.slice(0,16)!==at.slice(0,16)||+new Date(next)>=nextLiveChange

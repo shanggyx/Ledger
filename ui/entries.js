@@ -4,7 +4,6 @@ function composer(){
  <div id="composeEditor"></div>
  <input id="files" hidden type="file" multiple accept=".txt,.md,.doc,.docx,.pdf,.zip,.xlsx,.csv,.tsv,.json,.html,.htm,.log">
  <div class="flex">${btn('pick','添加附件','paperclip','attach')}<select id="force" aria-label="收支方向">${options([['','自动识别'],['out','支出'],['in','收入']],force)}</select>
- <select id="intakeMode" aria-label="本次核对方式">${options(intakeChoices,intakeMode||state.prefs.intake||'gpt-api')}</select>
  ${btn('manual','手动填写','square-pen')}${btn('examples','格式示例','book-open','','title="本地记账格式与示例"')}<span class="grow"></span>
  ${btn('preview','','arrow-up','send','title="核对并记账 Enter" aria-label="核对并记账"')}</div>
  <div class="sub" id="aiHint"></div>
@@ -92,14 +91,14 @@ async function preview(){
  if(pending||!text.trim()&&!files.length)return
  InputLimits.assertBatch(text,files,InputLimits.get(state.prefs))
  pending=true;chips()
- const attachments=files.slice(),provider=val('intakeMode'),direction=force,generation=state.session.generation
+ const attachments=files.slice(),provider=intakeService(),direction=force,generation=state.session.generation
  let result
  try{
   toast('正在本机解析…')
   result=await api.import(text,attachments,direction,provider)
   if(!state||generation!==state.session.generation||!$('#composeEditor')||dlg.open){if(result.ai?.id)api.cancelIntake(result.ai.id);return}
   $('#toast').replaceChildren()
-  if(val('intakeMode')!==provider||force!==direction||currentDraft()!==text||attachments.length!==files.length||attachments.some((f,i)=>f!==files[i]))throw Error('输入发生变化，请重新核对')
+  if(intakeService()!==provider||force!==direction||currentDraft()!==text||attachments.length!==files.length||attachments.some((f,i)=>f!==files[i]))throw Error('输入发生变化，请重新核对')
   if(!result.rows.length){
    dialog('未读到可入账记录','<div class="alert">'+E(result.issues.join('\n')||'请检查文件内容和格式')+'</div>',btn('dismiss','返回检查','','outline'));return
   }
@@ -153,7 +152,7 @@ async function change(action,data={},msg='已保存'){
  if(action==='add'){
   if(unit==='live')at=B.precise()
   if(data.items[0]&&!B.inside(data.items[0],span())){unit='month';at=data.items[0].at}
-  if(data.batch){releaseEditor(false);files=[];draft='';force='';review=null;await flush()}
+  if(data.batch){releaseEditor(false);files=[];draft='';force='';localOnce=false;review=null;await flush()}
  }
  render(true)
  if(result.alerts.length)dialog('已保存 · 月预算超额','<div class="alert">'+E(result.alerts.join('\n'))+'</div>',btn('undo','撤回本次','','outline')+modalButton('dismiss','知道了'))

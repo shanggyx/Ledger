@@ -6,7 +6,7 @@ function currentReport(){
 }
 function reports(){
  const header=heading('收支报告',btn('archive','总结历史','archive','outline')+btn('csv','导出 CSV','file-spreadsheet','outline')+btn('export','下载报告','download','primary'))+tabs(Object.entries(Report.name),mode,'mode')+periods()
- if(!validPeriod())return header+empty('请检查起止时间','calendar-x')
+ if(!validPeriod())return header+empty('请检查起止时间，结束不能早于开始','calendar-x')
  const rep=currentReport(),provider=state.providers.find(p=>p.id===state.prefs.provider)
  return header+`<section class="card engine"><div class="flex"><span class="badge">${icon('sparkles')}</span>
  <div class="grow"><h3>${rep.id?(rep.auto?'定期':'手动')+'总结 · '+rep.at.replace('T',' '):'实时统计 · '+rangeLabel()}</h3>
@@ -50,7 +50,7 @@ function settings(){
  ${row('每日提醒','到点还没有流水时，在应用内提醒。错过后当天登录可补看。',check('remind','开启',p.remind)+'<input type="time" id="time" value="'+p.time+'">')}
  ${row('定期总结','登录后按上一个完整周期生成支出报告。错过时补最近一期，周一为每周起点。','<select id="frequency">'+options([['off','关闭'],['day','每天'],['week','每周'],['month','每月']],p.frequency)+'</select>')}
  ${row('自动调用 AI','仅在选好外部模型并勾选后发送统计，可能消耗额度。失败时仍生成本机报告。',check('autoAI','允许发送汇总',p.autoAI))}
- ${row('自动检查更新','登录后每 6 小时连接 GitHub Releases。只检查版本，下载和安装前由你确认。',check('automatic','开启',p.automatic))}
+ ${row('自动检查更新','登录后每 6 小时连接 GitHub Releases。发现新版后会在右上角提示，点击后开始更新并自动重启。',check('automatic','开启',p.automatic))}
  <div class="actions">${btn('saveGeneral','保存设置','check','primary')}</div></section>
  <section class="card"><h2>快捷键</h2>${[['记一笔','Ctrl + N'],['搜索全部流水','Ctrl + K'],['展开或折叠侧栏','Ctrl + B'],['撤回账本操作（输入框外）','Ctrl + Z'],['返回 / 前进','Alt + ← / →'],['核对 / 换行','Enter / Shift + Enter']].map(([title,key])=>row(title,'','<kbd>'+key+'</kbd>')).join('')}</section>`
  if(setting==='security')content=`<section class="card"><h2>本机账户</h2>
@@ -63,9 +63,9 @@ function settings(){
  <div class="stack" style="margin-top:14px"><div id="pinBox" ${p.verify!=='pin'?'hidden':''}>${field('设置独立数字码（6 至 12 位）','<input type="password" maxlength="12" inputmode="numeric" id="pin">')}</div>
  ${field('验证当前登录密码','<input id="guardPassword" type="password" autocomplete="off">')}</div><div class="actions">${btn('saveGuard','保存验证方式','shield-check','primary')}</div></section>`
  if(setting==='ai')content=`<section class="card"><h2>记账与总结</h2>
- <p class="sub">已配置 GPT API 时默认使用该服务。可单独切换记账核对和总结方式。API 密钥加密保存在此账户，外部服务可能计费。</p>
- ${row('记账核对','点击核对后分批发送去重的项目说明和收支方向。原附件、日期和金额字段不发送，提交前请检查说明中的个人信息。','<select id="intakeProvider" aria-label="默认记账核对服务">'+options(intakeChoices,p.intake||'gpt-api')+'</select>')}
- ${row('收支总结','只发送时段、分类、笔数和金额汇总。客户端需事先登录，也可能转发至云端。','<select id="provider">'+options([['local','本机统计'],...state.providers.map(x=>[x.id,x.label])],p.provider)+'</select>'+btn('saveAI','保存选择','','primary'))}
+ ${row('收支总结','记账分类和总结共用这项选择。选「本机统计」即可在本机完成两项操作。','<select id="provider" aria-label="收支总结">'+options([['local','本机统计'],...state.providers.map(x=>[x.id,x.label])],p.provider)+'</select>'+btn('saveAI','保存选择','','primary'))}
+ ${p.needsModelSave?'<p class="alert">已保留旧版的总结服务。重新保存选择前，记账分类只在本机进行。</p>':''}
+ <p class="sub model-note">使用外部服务时，分类只发送去重后的项目说明和收支方向，总结只发送时段和分类汇总。原文件留在本机，请先检查说明中的个人信息。密钥加密保存在当前账户，外部服务可能计费。</p>
  ${state.providers.map(x=>row(E(x.label),E(x.location||x.model)+' · '+E(x.env),'<span class="'+(x.ready?'green':'muted')+'">'+(x.ready?'已配置':'未检测到')+'</span>'+(x.id.endsWith('-api')?btn('apiKey','配置','','outline','data-id="'+x.id+'"'):btn('client','路径','','outline','data-id="'+x.id+'"')))).join('')}
  </section>`
  if(setting==='input')content=intakeSettings()

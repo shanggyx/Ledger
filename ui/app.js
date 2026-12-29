@@ -16,7 +16,7 @@ const dateName=s=>s.slice(0,4)+' 年 '+Number(s.slice(5,7))+' 月 '+Number(s.sli
 const tag=(g,ic,color)=>`<span class="badge" title="${E(g)}" style="--tone:${color};--tint:${color}16">${icon(ic)}</span>`
 const modalButton=(action,title)=>btn(action,title,'','primary')
 let state,session,screen='home',tab='overview',unit='month',at=B.stamp(),from=at.slice(0,8)+'01',to=at.slice(0,10)
-let mode='out',activeReport='',q='',kind='',group='',page=0,sort='new',allTime=false,files=[],draft='',force='',intakeMode='',timer,saving,pending=false
+let mode='out',activeReport='',q='',kind='',group='',page=0,sort='new',allTime=false,files=[],draft='',force='',localOnce=false,timer,saving,pending=false
 let past=[],future=[],setting='general',toastTimer,authMode='login',review=null,selectedId='',nextLiveChange=0,busyAI=false,closed=false
 const periodNames=[['live','实时'],['hour','小时'],['day','日'],['week','周'],['month','月'],['year','年'],['custom','自定义']]
 const pinned=()=>screen==='reports'&&activeReport&&state?.reports.find(r=>r.id===activeReport)
@@ -46,13 +46,13 @@ function dismiss(){stopSuggestions(review);dlg.close();dlg.replaceChildren();rev
 function resetView(){
  clearTimeout(timer);releaseEditor(false)
  screen='home';tab='overview';unit='month';at=B.stamp();from=at.slice(0,8)+'01';to=at.slice(0,10)
- mode='out';activeReport='';past=[];future=[];files=[];draft='';force='';intakeMode='';review=null;selectedId='';setting='general';clearFilters()
+ mode='out';activeReport='';past=[];future=[];files=[];draft='';force='';localOnce=false;review=null;selectedId='';setting='general';clearFilters()
 }
 async function boot(){
  try{
   session=await send('session')
   if(session.locked){
-   state=null;resetView();document.body.className='locked';authMode=session.configured?'login':'register'
+   stopProgress();state=null;resetView();document.body.className='locked';authMode=session.configured?'login':'register'
    $('#nav').replaceChildren();$('#notice').hidden=true;$('#account').replaceChildren();$('#upgrade').replaceChildren();$('#bell').replaceChildren();$('#toast').replaceChildren()
    login();return
   }
@@ -107,7 +107,7 @@ function nav(){
  <div class="local"><span class="badge">${icon('hard-drive')}</span><div><b>本地存储</b><div class="sub">${E(state.workspace?.slice(0,1)||'F')} 盘 · 加密账本</div></div></div>`
  $('#account').innerHTML=btn('account',`<span class="avatar">${E(state.session.name[0])}</span><span class="clip">${E(state.session.name)}</span>${icon('chevron-down')}`,'','profile')
  $('#bell').innerHTML=btn('bell','','bell',state.reminder?'lit':'','title="记账提醒"')
- $('#upgrade').innerHTML=state.latest?btn('updates','新版本 '+E(state.latest.version),'arrow-up-circle'):''
+ updateBadge()
  $('#notice').hidden=!state.reminder
  $('#notice').innerHTML=state.reminder?icon('bell')+'今天还没有流水，记得记一笔。<span class="grow"></span>'+btn('new','现在记账','','link')+btn('ack','今日忽略'):''
  $('[data-do=back]').disabled=!past.length;$('[data-do=forward]').disabled=!future.length
@@ -131,7 +131,7 @@ function tabs(list,cur,action){
 }
 function periods(){
  return `<div class="period"><div class="seg units">${periodNames.map(([id,t])=>btn('unit',t,'',id===unit?'sel':'','data-id="'+id+'"')).join('')}</div>
- ${pinned()?'<span class="sub saved-time">'+span().map(t=>t.replace('T',' ')).join(' 至 ')+'</span>':unit==='custom'?`<div class="dates"><input type="date" id="from" value="${from}">至<input id="to" type="date" value="${to}"></div>`:unit==='live'?'<span class="live sub">最近 5 分钟 · '+clockLabel(span())+'</span>':`<div class="dates">${btn('prev','','chevron-left','','title="上一时段"')}<input type="date" id="at" value="${at.slice(0,10)}">${unit==='hour'?'<select id="hour">'+options(Array.from({length:24},(_,i)=>[B.pad(i),i+' 时']),at.slice(11,13))+'</select>':''}${btn('next','','chevron-right','','title="下一时段"')}</div>`}
+ ${pinned()?'<span class="sub saved-time">'+span().map(t=>t.replace('T',' ')).join(' 至 ')+'</span>':unit==='custom'?`<div class="dates date-range" role="group" aria-label="自定义日期范围"><input type="date" id="from" aria-label="开始日期" value="${from}"><span>至</span><input type="date" id="to" aria-label="结束日期" value="${to}"></div>`:unit==='live'?'<span class="live sub">最近 5 分钟 · '+clockLabel(span())+'</span>':`<div class="dates">${btn('prev','','chevron-left','','title="上一时段"')}<input type="date" id="at" aria-label="查看日期" value="${at.slice(0,10)}">${unit==='hour'?'<select id="hour">'+options(Array.from({length:24},(_,i)=>[B.pad(i),i+' 时']),at.slice(11,13))+'</select>':''}${btn('next','','chevron-right','','title="下一时段"')}</div>`}
  ${btn('today','回到今天','calendar-days','link')}</div>`
 }
 function rangeLabel(){
@@ -167,6 +167,7 @@ function home(withInput=true){
 }
 function render(keep=false){
  if(!state)return
+ if(!upgradeUI&&!$('#updatePane').hidden)showUpdatePane('')
  releaseEditor()
  if(unit==='live'&&!pinned()&&!busyAI&&['home','reports'].includes(screen)){
   at=B.precise()

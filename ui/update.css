@@ -1,4 +1,22 @@
-.upgrade-box{padding:20px 22px;margin:0 0 20px;box-shadow:0 3px 14px #39240005}
+.upgrade-box{flex:none;padding:16px 20px;margin:14px 24px 0;box-shadow:0 3px 14px #39240005;max-height:45vh;overflow:auto}
+#upgrade:not(:empty){flex:none}
+#upgrade button{font-size:13px;font-variant-numeric:tabular-nums}
+#upgrade button:disabled{opacity:1;cursor:progress}
+header{container-name:topbar;container-type:inline-size}
+@container topbar (max-width:885px){
+ .search:has(~ #upgrade:not(:empty)){width:168px;overflow:hidden}
+ .search:has(~ #upgrade:not(:empty)) kbd{display:none}
+}
+@container topbar (max-width:745px){
+ .search:has(~ #upgrade:not(:empty)){width:32px;padding:6px;font-size:0;gap:0;justify-content:center}
+ .profile{max-width:108px}
+}
+@container topbar (max-width:610px){
+ #account .clip,.profile svg:last-child{display:none}
+ #account .profile{margin:0;padding:3px}
+ #upgrade button{margin-right:4px}
+}
+@media(max-width:1120px){.upgrade-box{margin:10px 14px 0;padding:13px 15px}}
 #updateStatus[hidden],#updatePane[hidden],.upgrade-box button[hidden]{display:none}
 .upgrade-box .badge.warn{background:#fff2e6;color:#b45016}
 .upgrade-box .upgrade-note{margin:14px 0 0;font-size:13px;line-height:1.75;color:var(--muted)}

@@ -14,7 +14,7 @@ async function showExamples(type='text'){
  const example=spec.example
  const actions=spec.extensions.map(ext=>btn('template','下载 '+ext.toUpperCase(),'download','outline','data-id="'+ext+'"')).join('')
  dialog('本地记账格式与示例',`<div class="format-guide">
-  <p>在输入框选择「本机识别」和「自动识别」。按 Enter 或点击箭头核对，再确认入账。以下均为虚构数据。</p>
+  <p>点击下方「本次用本机识别」，收支方向选「自动识别」。按 Enter 或点击箭头预览，确认后入账。以下均为虚构数据。</p>
   ${tabs(choose,type,'exampleType')}
   <div class="example-box"><pre>${E(example)}</pre><div class="flex">${btn('copyExample','复制示例','copy','link','data-id="'+type+'"')}<span class="grow"></span>${actions}</div></div>
   <p id="exampleNotice" class="sub green" role="status"></p>
@@ -24,7 +24,7 @@ async function showExamples(type='text'){
   <h3>可以导入哪些文件</h3>
   <p>文字类支持 TXT、Word（DOC、DOCX）、可选中文字的 PDF、MD、HTML 和日志。表格支持 CSV、TSV、XLSX。也支持 JSON 和这些文件组成的 ZIP。扫描件需先识别为文字。公开 HTTPS 直链各占一行，下载文件时需要联网。</p>
   <h3>如何只用本机生成总结</h3>
-  <p>在「设置 → 模型服务」把记账核对设为「本机识别」，收支总结设为「本机统计」并保存。入账后打开「收支报告」，选对应的日期范围（示例是 2026 年 1 月 18 日），点击「生成总结」。默认只统计支出，可切换收入或收支与差额。</p>
+  <p>在「设置 → 模型服务」把「收支总结」设为「本机统计」并保存，记账分类也会使用本机规则。入账后打开「收支报告」，选对应的日期范围（示例是 2026 年 1 月 18 日），点击「生成总结」。默认只统计支出，可切换收入或收支与差额。</p>
  </div>`,btn('dismiss','关闭','','outline')+btn('models','模型设置','sliders-horizontal','outline')+btn('useLocal','本次用本机识别','','primary'),true)
  const box=$('#demoResult')
  try{
@@ -35,8 +35,7 @@ async function showExamples(type='text'){
 async function exampleAction(action,id){
  if(action==='examples'||action==='exampleType')return showExamples(id||'text')
  if(action==='useLocal'){
-  dismiss();intakeMode='local';focusEntry()
-  $('#intakeMode').value='local';intakeHint();return
+  dismiss();localOnce=state.prefs.provider!=='local'&&!state.prefs.needsModelSave;focusEntry();intakeHint();return
  }
  const notice=$('#exampleNotice')
  if(action==='copyExample'){

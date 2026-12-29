@@ -124,6 +124,6 @@ test('历史日志包含各安装版本，首项版本与安装包一致',()=>{
  const versions=require('../ui/releases.js'),pkg=require('../package.json')
  a.equal(versions[0].version,pkg.version)
  a.equal(new Set(versions.map(x=>x.version)).size,versions.length)
- for(const v of ['0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5','0.1.6','0.1.7'])a.ok(versions.some(x=>x.version===v&&x.title&&x.features.length))
+ for(const v of ['0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5','0.1.6','0.1.7','0.1.8'])a.ok(versions.some(x=>x.version===v&&x.title&&x.features.length))
  for(let i=1;i<versions.length;i++)a.ok(versions[i-1].version.localeCompare(versions[i].version,'en',{numeric:true})>0)
 })
