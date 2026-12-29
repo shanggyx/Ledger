@@ -173,7 +173,7 @@ function reviewLine(i){
  ${reviewTime(r,i)}
  <select data-key="kind" aria-label="收支" class="${r.gaps?.includes('kind')?'answer-needed':''}">${reviewSelect(r,'kind')}</select>
  <input data-key="note" value="${E(r.note)}" maxlength="180" aria-label="说明" placeholder="说明">
- <input data-key="amount" inputmode="decimal" value="${E(r.amount)}" aria-label="金额" placeholder="金额 ≥ 0">
+ <input data-key="amount" inputmode="decimal" value="${E(r.amount)}" aria-label="金额" title="支持算式，如 12×2+3" placeholder="金额或算式">
  <select data-key="label" aria-label="分类" class="${r.gaps?.includes('label')?'answer-needed':''}" ${r.gaps?.includes('kind')?'disabled':''}>${reviewSelect(r,'label')}</select></div>
  <div class="hint sub"><span class="grow reason" title="${E(r.source)}">${E(reviewHint(r))}</span>
  ${!B.Time.rough(r)&&r.at?btn('whenRow','改为大致时间','','link','data-id="'+i+'"'):''}
@@ -192,7 +192,13 @@ function drawReview(){
  const label=subset?'未选清单 · '+numberLabel(subset.length)+' 笔':'核对流水 · '+numberLabel(rows.length)+' 笔'
  dialog(label,warnings+dateTools()+'<div class="review-head">'+status+summary+'</div>'+reviewIndices().map(reviewLine).join(''),pager+'<span id="exceed" class="grow sub danger"></span>'+btn('dismiss',review.saved?'暂存并返回':'取消','','outline')+modalButton('accept','确认入账'),true)
  dlg.querySelector('.inside').oninput=editReview
- if(review.organized)dlg.querySelector('.inside').onchange=checkAnswerDuplicates
+ dlg.querySelector('.inside').onchange=e=>{
+  if(e.target.dataset.key==='amount'){
+   const row=review.rows[e.target.closest('.review').dataset.index]
+   if(row.formula)e.target.value=row.amount
+  }
+  if(review.organized)checkAnswerDuplicates(e)
+ }
  if($('#reviewPage')){
   const jump=()=>{review.page=Number.parseInt(val('reviewPage'),10)-1||0;drawReview()}
   $('#reviewPage').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();jump()}}
@@ -221,6 +227,13 @@ function editReview(e){
  const box=e.target.closest('.review'),r=review.rows[box.dataset.index]
  const needed=Clarify.eligible(r)
  r[key]=e.target.type==='checkbox'?e.target.checked:e.target.value
+ if(key==='amount'){
+  let calc
+  try{calc=AmountMath.read(r.amount)}catch{}
+  if(calc)r.amount=calc.amount
+  AmountMath.annotate(r,calc)
+  e.target.setAttribute('aria-invalid',String(!calc))
+ }
  if(key==='selected')r.touched=true
  if(key==='at'){
   Batch.setTime(r,{at:r.at,second:0,timing:undefined})

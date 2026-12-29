@@ -3,6 +3,7 @@
 // exist only in the review, never in the saved transaction or model prompt.
 const Gaps=(()=>{
  const core=typeof module==='undefined'?Book:require('./core.js')
+ const math=typeof module==='undefined'?AmountMath:require('./calculation.js')
  const names={note:'项目说明',kind:'收支方向',amount:'金额',label:'分类'}
  const order=Object.keys(names)
  const ambiguous=r=>r.why.some(w=>/^(未识别分类|有多个可能分类)/.test(w))
@@ -56,7 +57,7 @@ const Gaps=(()=>{
   }else if(field==='kind'){
    if(!['in','out'].includes(v))throw Error('请选择收入或支出')
   }else if(field==='amount'){
-   v=core.decimal(core.cents(v))
+   v=math.read(v)
   }else if(field!=='label'||core.cat(v)?.kind!==r.kind)throw Error('请选择对应的分类')
   return v
  }
@@ -101,7 +102,10 @@ const Gaps=(()=>{
   if(!edits.length)throw Error('请先填写，或跳过这一组')
   // Validate every answer before altering any record.
   for(const [r,v] of edits){
-   r[field]=v
+   if(field==='amount'){
+    r.amount=v.amount
+    math.annotate(r,v)
+   }else r[field]=v
    r.edited=true
    refresh(r,field,choices)
    if(!r.why.includes('已手动补充'))r.why.push('已手动补充')

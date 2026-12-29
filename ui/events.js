@@ -88,7 +88,7 @@ async function click(action,id,button){
  if(action==='entryTime')return openEntryTime()
  if(action==='edit'||action==='manual')return edit(id)
  if(action==='saveEntry'){
-  const item={id:selectedId,kind:val('editKind'),note:val('note'),amount:val('amount'),at:val('when'),timing:entryTiming||null,second:entrySecond,label:val('label'),learn:checked('learn')}
+  const item={id:selectedId,kind:val('editKind'),note:val('note'),amount:AmountMath.read(val('amount')).amount,at:val('when'),timing:entryTiming||null,second:entrySecond,label:val('label'),learn:checked('learn')}
   return selectedId?change('edit',{...item,proof:val('proof')},'流水已修改'):change('add',{items:[item]},'已入账')
  }
  if(action==='delete'){

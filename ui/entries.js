@@ -112,6 +112,18 @@ async function preview(){
   throw e
  }finally{pending=false;chips()}
 }
+function previewAmount(input){
+ const output=input.nextElementSibling
+ let value,message=''
+ try{
+  value=AmountMath.read(input.value)
+  if(value.formula)message='计算结果 '+B.money(value.cents)
+ }catch(e){if(input.value.trim())message=e.message}
+ input.setAttribute('aria-invalid',String(!!message&&!value))
+ output.textContent=message
+ output.hidden=!message
+ return value
+}
 function proof(label=''){
  const guard=state.prefs.verify
  return field(guard==='password'?'验证登录密码':guard==='pin'?'独立数字码':'请再次输入'+label+'金额',`<input id="proof" type="${guard==='repeat'?'text':'password'}" autocomplete="off" placeholder="${guard==='repeat'?'金额需一致':'请输入验证凭据'}">`)
@@ -122,7 +134,7 @@ function edit(id){
  selectedId=id;entryTiming=r?.timing;entrySecond=r?.second
  const k=r?.kind||force||'out',label=r?.label||(k==='out'?'待分类':'其他收入')
  dialog(r?'编辑流水':'手动记一笔',`<div class="stack">
- <div class="two">${field('方向','<select id="editKind">'+kindOpts(k)+'</select>')}${field('金额（元）','<input id="amount" inputmode="decimal" placeholder="0.00" value="'+(r?B.decimal(r.amount):'')+'">')}</div>
+ <div class="two">${field('方向','<select id="editKind">'+kindOpts(k)+'</select>')}${field('金额（元）','<input id="amount" inputmode="decimal" placeholder="金额或算式，如 12×2+3" aria-describedby="entryAmountResult" value="'+(r?B.decimal(r.amount):'')+'"><output id="entryAmountResult" for="amount" class="amount-result" hidden></output>')}</div>
  ${field('说明','<input id="note" maxlength="180" placeholder="消费项目或收入来源" value="'+E(r?.note)+'">')}
  <div class="two"><div class="field"><div class="entry-caption">时间${btn('entryTime','大致时间','','link')}</div><input aria-label="时间" id="when" type="datetime-local" value="${r?.at||B.stamp()}"><button type="button" class="when-value" id="whenDisplay" data-do="entryTime" hidden></button></div>${field('分类','<select id="label">'+categoryOptions(k,label)+'</select>')}</div>
  <p id="entryBasis" class="sub" hidden></p>
@@ -130,8 +142,7 @@ function edit(id){
  <div id="budgetHint" class="alert" hidden></div>
  ${r?'<div class="sub">来源 · '+E(r.source)+'</div><div id="guardBox" hidden>'+proof('修改后的')+'</div>':''}</div>`,(r?btn('delete','删除','trash-2','danger'):'')+btn('dismiss','取消','','outline')+modalButton('saveEntry',r?'保存修改':'确认入账'))
  const recalc=()=>{
-  let amount
-  try{amount=B.cents(val('amount'))}catch{}
+  const amount=previewAmount($('#amount'))?.cents
   if(r)$('#guardBox').hidden=r.amount===amount&&r.kind===val('editKind')
   const row={kind:val('editKind'),at:val('when'),timing:entryTiming,amount,label:val('label')}
   const alerts=amount!==undefined&&row.at?B.warnings([...state.rows.filter(x=>x.id!==id),row],state.limits,[row],state.periodLimits).map(budgetMessage):[]

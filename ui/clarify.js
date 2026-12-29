@@ -29,7 +29,8 @@ const Clarify=(()=>{
  }
  function control(id,field,r,v,aria){
   const attrs=`id="${id}" aria-label="${aria}" data-answer="${id}"`
-  if(field==='note'||field==='amount')return `<input ${attrs} value="${E(v)}" autocomplete="off" ${field==='amount'?'inputmode="decimal" placeholder="金额（元）"':'maxlength="180" placeholder="例如 地铁"'}>`
+  if(field==='note')return `<input ${attrs} value="${E(v)}" autocomplete="off" maxlength="180" placeholder="例如 地铁">`
+  if(field==='amount')return `<div class="answer-price"><input ${attrs} value="${E(v)}" autocomplete="off" inputmode="decimal" placeholder="金额或算式，如 12×2+3" aria-describedby="${id}-total"><output for="${id}" id="${id}-total" class="amount-result" hidden></output></div>`
   const opts=field==='kind'?kindOpts(v):categoryOptions(r.kind,v)
   return `<select ${attrs}><option value="" ${v?'':'selected'}>请选择${Gaps.names[field]}</option>${opts}</select>`
  }
@@ -53,6 +54,7 @@ const Clarify=(()=>{
    return `<div class="answer-row"><div class="answer-origin">
      <div class="flex"><b>${E(when)}</b><span class="clip sub" title="${where}">${where}</span></div>
      <div class="answer-sample" title="${more}">${more}</div>
+     ${field==='amount'&&r.formulaIssue?'<div class="sub danger">'+E(r.formulaIssue)+'</div>':''}
     </div>${individual?control('gap-'+idx,field,r,answers.get(idx)||'','第 '+(idx+1)+' 笔'+Gaps.names[field]):field==='amount'?'':'<b class="answer-money">'+money+'</b>'}</div>`
   }).join('')
   const pager=pages<=1?'':`<div class="answer-pager flex">${btn('answerPage','','chevron-left','outline','aria-label="上一页" data-id="-1" '+(page?'':'disabled'))}${page+1} / ${pages}${btn('answerPage','','chevron-right','outline','aria-label="下一页" data-id="1" '+(page+1<pages?'':'disabled'))}</div>`
@@ -68,6 +70,7 @@ const Clarify=(()=>{
   dlg.classList.add('behind-time')
   if(!panel.open)panel.showModal()
   icons()
+  if(field==='amount')panel.querySelectorAll('[data-answer]').forEach(previewAmount)
   update()
   panel.querySelector('[data-answer]')?.focus({preventScroll:true})
  }
@@ -85,6 +88,7 @@ const Clarify=(()=>{
  function input(e){
   const id=e.target.dataset.answer
   if(!id||!task)return
+  if(task.group.field==='amount')previewAmount(e.target)
   const v=e.target.value
   if(id==='gap-all')task.shared=v
   else{
