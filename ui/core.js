@@ -113,9 +113,18 @@ const Book=(()=>{
   for(const r of rows){const k=fn(r);m.set(k,(m.get(k)??0)+r.amount)}
   return [...m].sort((a,b)=>b[1]-a[1])
  }
+ function budgetUsage(rows,month){
+  const amounts=new Map()
+  for(const r of rows)if(r.kind==='out'&&r.at.startsWith(month)&&!Time.crossMonth(r)){
+   amounts.set(r.label,(amounts.get(r.label)||0)+r.amount)
+  }
+  for(const {label,group,kind} of categories)if(kind==='out'&&amounts.has(label)){
+   amounts.set(group,(amounts.get(group)||0)+amounts.get(label))
+  }
+  return amounts
+ }
  function budgets(rows,limits,month){
-  const spent=rows.filter(r=>r.kind==='out'&&!Time.crossMonth(r)&&r.at.startsWith(month))
-  const amounts=new Map([...by(spent,r=>cat(r.label).group),...by(spent,r=>r.label)])
+  const amounts=budgetUsage(rows,month)
   return Object.entries(limits).map(([label,limit])=>({label,limit,used:amounts.get(label)||0,month}))
  }
  function warnings(rows,limits,changed){
@@ -184,6 +193,6 @@ const Book=(()=>{
   if(!['day','week','month'].includes(freq))return null
   return period(freq,shift(now,freq,-1))
  }
- return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgets,warnings,report,autoSpan}
+ return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgetUsage,budgets,warnings,report,autoSpan}
 })()
 if(typeof module!=='undefined')module.exports=Book

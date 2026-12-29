@@ -194,12 +194,30 @@ function budgetAlert(){
  return over.length?'<section class="card">'+cardhead('本月超额',btn('budget','调整预算','','link'))+over.map(x=>'<div class="stat danger">'+x.label+'　超出 '+B.money(x.used-x.limit)+'</div>').join('')+'</section>':''
 }
 function budget(){
- const month=B.stamp().slice(0,7),rows=state.rows.filter(r=>r.kind==='out'&&!B.Time.crossMonth(r)&&r.at.startsWith(month))
- function limit(label){
-  const used=B.sum(rows.filter(r=>B.cat(r.label).group===label||r.label===label)),max=state.limits[label]
-  return `<label class="limitrow ${used>max?'over':''}"><span>${label}</span><span>${B.money(used)}</span><input data-limit="${label}" inputmode="decimal" value="${max===undefined?'':B.decimal(max)}" placeholder="不限">
- ${max!==undefined?`<span class="track"><i style="width:${max?Math.min(100,used/max*100):used?100:0}%"></i></span><small style="grid-column:1/-1">${used>max?'已超出 '+B.money(used-max):'还可用 '+B.money(max-used)}</small>`:''}</label>`
+ const month=B.stamp().slice(0,7),usage=B.budgetUsage(state.rows,month)
+ const groups=B.groups.slice(0,-1).map(([name,ic,color])=>({
+  name,badge:tag(name,ic,color),items:B.categories.filter(c=>c.group===name)
+ }))
+ // All cards in a grid row share tracks. Allow more room for long currency values
+ // without changing the column positions on each keystroke.
+ const count=1+Math.max(...groups.map(g=>g.items.length))
+ const extra=Math.max(0,B.money(Math.max(0,...usage.values())).length-10)*8
+ const field=Math.max(84,18+7.5*B.decimal(Math.max(0,...Object.values(state.limits))).length)
+ function limit(label,badge=''){
+  const used=usage.get(label)||0,max=state.limits[label],over=max!==undefined&&used>max
+  const progress=max===undefined?'':`<span class="limit-status">
+    <span class="track" aria-hidden="true"><i style="width:${max?Math.min(100,used/max*100):used?100:0}%"></i></span>
+    <small>${over?'已超出 '+B.money(used-max):'还可用 '+B.money(max-used)}</small></span>`
+  const amount=B.money(used)
+  return `<label class="limitrow${badge?' limit-main':''}${over?' over':''}">
+    <span class="limit-name"${badge?' role="heading" aria-level="2"':''}>${badge}${E(label)}</span>
+    <span class="limit-used" title="本月已用 ${amount}">${amount}</span>
+    <input data-limit="${E(label)}" aria-label="${E(label)}月上限（元）" aria-describedby="limit-help" inputmode="decimal" value="${max===undefined?'':B.decimal(max)}" placeholder="0" title="${E(label)}月上限（元），留空不限">
+    ${progress}</label>`
  }
- return heading('分类预算',btn('undo','撤回','undo-2','outline',state.undo?'':'disabled')+btn('saveLimits','保存预算','check','primary'))+`<p class="muted" style="margin-bottom:16px">${month} 已用金额及月上限（元）。留空不限，填 0 表示任何正支出都会提醒。大类与子类分别计算。跨月且无法确定月份的流水不占用单月预算。</p>
- <div class="limitgrid">${B.groups.slice(0,-1).map(([g,ic,color])=>'<section class="card">'+cardhead(tag(g,ic,color)+'　'+g)+'<div>'+limit(g)+B.categories.filter(c=>c.group===g).map(c=>limit(c.label)).join('')+'</div></section>').join('')}</div><div class="actions">${btn('saveLimits','保存预算','check','primary')}</div>`
+ const save=btn('saveLimits','保存预算','check','primary')
+ return heading('分类预算',btn('undo','撤回','undo-2','outline',state.undo?'':'disabled')+save)+`<p class="muted limit-help" id="limit-help">${month.slice(0,4)} 年 ${Number(month.slice(5))} 月已用金额（元）。右侧填写月上限，灰色 0 表示不限，输入 0 则每笔正支出都提醒。</p>
+ <div class="limitgrid" style="--limit-rows:${count};--amount-extra:${extra}px;--limit-field:${field}px">${groups.map(({name,badge,items})=>
+  `<section class="card limit-card" aria-label="${E(name)}预算">${limit(name,badge)}${items.map(c=>limit(c.label)).join('')}</section>`
+ ).join('')}</div><div class="actions limit-actions"><span class="sub grow">大类和子类分别计算。跨月且无法确定月份的流水不占用单月预算。</span>${save}</div>`
 }

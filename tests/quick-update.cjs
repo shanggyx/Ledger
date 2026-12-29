@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {setTimeout:pause}=require('node:timers/promises')
 module.exports=async({win,wc,run,state,dir})=>{
  const {ipcMain,BrowserWindow}=require('electron')
- const offer={version:'0.1.10',bytes:2097152,hash:'a'.repeat(64),delta:true,online:true}
+ const offer={version:'0.1.11',bytes:2097152,hash:'a'.repeat(64),delta:true,online:true}
  let finish,failDraft=false,checked=0,installs=0
  const events=[]
  const until=async condition=>{
