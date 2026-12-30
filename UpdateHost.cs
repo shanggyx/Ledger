@@ -36,7 +36,12 @@ internal sealed class LedgerUpdateJob {
         Folder=dir.FullName; Id=dir.Name;
         if(!Regex.IsMatch(Id,"^[0-9a-f]{32}$") || dir.Parent.Name!="Updates" || dir.Parent.Parent.Name!="Temp")throw new ArgumentException("Invalid job path");
         Root=dir.Parent.Parent.Parent.FullName.TrimEnd('\\');
-        if(!Root.StartsWith(@"F:\",StringComparison.OrdinalIgnoreCase)||!Root.EndsWith(@"\Ledger",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Invalid workspace");
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string pointer=Path.Combine(local,"PersonalAppPaths","Ledger.path");
+        string expected=Path.Combine(local,"Ledger");
+        try{expected=File.ReadAllLines(pointer)[1];}
+        catch(FileNotFoundException){}catch(DirectoryNotFoundException){}
+        if(!String.Equals(Root,expected,StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Invalid workspace");
         LogFile=Path.Combine(Root,Test?"QA":"Logs","restart-"+Version+".log");
         Directory.CreateDirectory(Path.GetDirectoryName(LogFile));
         var install=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.shanggyx.Ledger_is1","InstallLocation",null) as string;

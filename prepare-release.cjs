@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {execFileSync}=require('node:child_process')
 const {verify,sha,compatible}=require('./lib/update.cjs')
 const version=require('./package.json').version
-const root='F:/UserData/Ledger',dir=path.join(root,'Builds',version),stage=path.join(dir,'Ledger-win-x64')
+const root=process.env.LEDGER_BUILD_OUTPUT?path.dirname(process.env.LEDGER_BUILD_OUTPUT):'F:/UserData/Ledger',dir=path.join(root,'Builds',version),stage=path.join(dir,'Ledger-win-x64')
 const app=path.join(stage,'resources','app')
 const file=name=>path.join(dir,name)
 function run(exe,args){

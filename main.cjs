@@ -13,9 +13,8 @@ const Organization=require('./lib/organize-store.cjs')
 const {Workspace}=require('./lib/workspace.cjs')
 const check=process.argv.includes('--ledger-check'),test=!app.isPackaged&&process.env.LEDGER_TEST==='1'
 const hidden=check||test
-const base='F:\\UserData\\Ledger'
-const root=check?path.join(base,'QA','Check'):test?path.join(base,'QA',process.env.LEDGER_RUN?.replace(/\W/g,'')||'test'):base
-let storage
+let base,root,storage
+
 const ui=path.join(__dirname,'ui/index.html')
 let win,accounts,vault,book,abort=new AbortController(),latest,working=false,storageError=''
 function log(error){
@@ -29,11 +28,12 @@ app.commandLine.appendSwitch('disable-breakpad')
 app.commandLine.appendSwitch('disable-crash-reporter')
 app.commandLine.appendSwitch('disable-background-networking')
 try{
- fs.mkdirSync('F:\\UserData',{recursive:true})
- const real=fs.realpathSync.native('F:\\UserData')
- if(!/^F:\\/i.test(real)||fs.existsSync(base)&&!/^F:\\/i.test(fs.realpathSync.native(base)))throw Error('数据路径不在 F 盘')
- const st=fs.statfsSync(real)
- if(st.bavail*st.bsize<256*1024**2)throw Error('F 盘剩余不足 256 MB')
+ const saved=require('./lib/user-paths.cjs').location('Ledger')
+ base=saved||path.join(process.env.LOCALAPPDATA,'Ledger')
+ if(saved&&!fs.statSync(path.join(base,'workspace-location.sqlite')).isFile())throw Error('原位置记录缺失')
+ root=check?path.join(base,'QA','Check'):test?path.join(base,'QA',process.env.LEDGER_RUN?.replace(/\W/g,'')||'test'):base
+ const st=fs.statfsSync(saved||process.env.LOCALAPPDATA)
+ if(st.bavail*st.bsize<256*1024**2)throw Error('数据盘剩余不足 256 MB')
  for(const [name,sub] of [['userData','Profile'],['sessionData','Profile'],['temp','Temp'],['crashDumps','Temp/Crashes'],['logs','Logs']]){
   const dir=path.join(root,sub)
   fs.mkdirSync(dir,{recursive:true});app.setPath(name,dir)
@@ -41,7 +41,7 @@ try{
  process.env.TEMP=process.env.TMP=fs.realpathSync.native(app.getPath('temp'))
 }catch(e){
  // No workspace is ever opened elsewhere. An explicit launch can display a local error page.
- storageError='F 盘空间不足、不可写或未连接。账本位置已保留，请检查 F 盘后重新启动。'
+ storageError='数据盘空间不足、不可写或未连接。账本位置已保留，请检查 数据盘后重新启动。'
  if(hidden)app.exit(2)
 }
 const trusted=e=>win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame&&e.senderFrame.url===pathToFileURL(ui).href
@@ -115,7 +115,7 @@ const fetchUpdate=test?async()=>{throw Error('offline test')}:require('./lib/git
 const restart=require('./lib/restart.cjs')
 const updateId=process.argv.find(x=>/^--ledger-update-id=[0-9a-f]{32}$/.test(x))?.split('=')[1]
 const afterUpdate=process.argv.includes('--ledger-after-update')
-let updateStatus=restart.previous(base,app.getVersion())
+let updateStatus=storageError?null:restart.previous(base,app.getVersion())
 function progress(percent,phase,detail,cancellable=true){
  if(!win||win.isDestroyed())return
  if(!hidden)win.setProgressBar(percent<0?-1:percent/100)
@@ -228,7 +228,7 @@ async function storageAction(action,p){
    storageError='无法重新打开工作区，已停止写入。请连接原磁盘并重新启动。'
    throw Error(storageError)
   }
-  if(error.code==='ENOSPC')throw Error('目标盘或 F 盘空间不足，继续使用原位置')
+  if(error.code==='ENOSPC')throw Error('目标盘或 数据盘空间不足，继续使用原位置')
   if(['EPERM','EACCES','EBUSY','EROFS'].includes(error.code))throw Error('目录没有写入权限或文件正在使用，继续使用原位置')
   throw error
  }finally{moveController=null}
@@ -388,7 +388,7 @@ ipcMain.handle('ledger',async(e,action,p,generation)=>{
   const value=await accounts.dispatch(action,p,generation,handle,closeVault)
   if(action==='state'&&!hidden)setTimeout(tick,200)
   return {value,generation:accounts.generation}
- }catch(e){log(e);return {error:e.code==='ENOSPC'?'F 盘空间不足，未迁移或更换账本':String(e.message).slice(0,300)}}
+ }catch(e){log(e);return {error:e.code==='ENOSPC'?'数据盘空间不足，未迁移或更换账本':String(e.message).slice(0,300)}}
 })
 ipcMain.on('cancel-workspace',e=>{if(trusted(e))moveController?.abort()})
 ipcMain.on('cancel-intake',(e,id)=>{if(trusted(e)&&intakeJob?.id===id)stopIntake()})

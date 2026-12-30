@@ -10,7 +10,7 @@ if(version!==pkg.version||releases[0].version!==version)throw Error('请同步�
 const from=process.argv[3]||''
 if(from&&!releases.some(r=>r.version===from))throw Error('请在历史日志中保留上一版本的更新报告')
 if(!/^\d+\.\d+\.\d+$/.test(version)||from&&!/^\d+\.\d+\.\d+$/.test(from))throw Error('Invalid version')
-const out='F:\\UserData\\Ledger\\Builds',dir=path.join(out,version),stage=path.join(dir,'Ledger-win-x64')
+const out=process.env.LEDGER_BUILD_OUTPUT||'F:\\UserData\\Ledger\\Builds',dir=path.join(out,version),stage=path.join(dir,'Ledger-win-x64')
 const app=path.join(stage,'resources','app')
 const target=name=>path.join(stage,name)
 const sha=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')

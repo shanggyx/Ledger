@@ -1,6 +1,7 @@
 'use strict'
 // Append a release at the top. Older reports ship with every installation.
 const releases=[
+  {"version":"0.1.18","title":"适配不同电脑的存储路径","features":["新安装按账户隔离，保留已配置的账本。"],"fixes":["更新、下载和重启按原工作区校验。"],"date":"2026-12-30"},
  {version:'0.1.17',date:'2026-12-30',title:'浏览选择客户端文件，支持固定 API 中转地址',
   features:[
    '设置 → 模型服务 → 路径。点「浏览…」从文件管理器选择命令行程序，或直接粘贴路径。留空并保存可恢复自动检测。',

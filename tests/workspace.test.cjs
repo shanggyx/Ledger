@@ -120,9 +120,9 @@ test('坏副本会回退，外部新增文件不会被误删，路径提交失�
  assert.equal(t.accounts.root,t.b);assert.equal(t.vault.read('book').revision,17)
  t.close()
 })
-test('不接受重叠路径、网络地址、磁盘根目录、系统盘和非空目录，掉盘不创建替代账本',async()=>{
+test('不接受重叠路径、网络地址、磁盘根目录和非空目录，掉盘不创建替代账本',async()=>{
  const t=await sample()
- for(const target of [t.original,t.root,path.join(t.original,'子目录'),'C:\\账本','F:\\','relative','\\\\server\\folder','F:\\file:stream'])
+ for(const target of [t.original,t.root,path.join(t.original,'子目录'),'C:\\','F:\\','relative','\\\\server\\folder','F:\\file:stream'])
   assert.throws(()=>checkTarget(t.root,t.original,target))
  await t.move(t.a);t.close()
  const offline=path.join(t.root,'模拟断开')

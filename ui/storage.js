@@ -32,7 +32,7 @@ async function changeWorkspace(){
  dialog('更改存档位置',`<div class="stack">
   <div><h3>当前位置</h3><p class="store-path sub">${E(state.workspace)}</p></div>
   <div><h3>新位置</h3><div class="flex choose-dir"><input id="newWorkspace" class="grow" autocomplete="off" aria-label="新存档文件夹" placeholder="选择空文件夹，或填入新文件夹的完整路径">${btn('browseWorkspace','浏览','folder-open','outline')}</div>
-  <p class="sub">请选择本地数据盘上的独立目录。不会覆盖已有文件，C 盘保留给安装和更新。</p></div>
+  <p class="sub">请选择本地数据盘上的独立目录。不会覆盖已有文件，请确认空间充足。</p></div>
   <div class="storage-tip"><b>所有本机账户一起迁移</b><p>包含账本、草稿、分类、预算、模型配置和总结历史。原始附件、已下载报告和程序文件保留原位。</p></div>
   <p class="sub">${E(q.description)}。只有成功迁移才计次。</p></div>`,
   btn('dismiss','取消','','outline')+modalButton('prepareWorkspace','检查新位置'))

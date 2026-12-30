@@ -71,7 +71,7 @@ begin
   for I := 1 to Length(Job) do
     if Pos(Copy(Job,I,1),'0123456789abcdef')=0 then exit;
   Suffix := '\Temp\Updates\' + Job;
-  if (CompareText(Copy(Folder,1,3),'F:\')<>0) or (Pos('..',Folder)>0) or
+  if (Length(ExtractFileDrive(Folder))<>2) or (Copy(Folder,2,2)<>':\') or (Pos('..',Folder)>0) or
     (Length(Folder)<=Length(Suffix)) or
     (CompareText(Copy(Folder,Length(Folder)-Length(Suffix)+1,Length(Suffix)),Suffix)<>0) then exit;
   if DirExists(Folder) then

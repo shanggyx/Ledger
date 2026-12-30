@@ -3,7 +3,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const online=require('../lib/online.cjs'),update=require('../lib/update.cjs')
-const root='F:/UserData/Ledger/QA'
+const root=require('node:os').tmpdir()
 fs.mkdirSync(root,{recursive:true})
 const dir=fs.mkdtempSync(path.join(root,'network-'))
 const endpoint='https://github.com/shanggyx/Ledger/releases/latest/download/latest.json'
