@@ -1,6 +1,9 @@
 'use strict'
 // Append a release at the top. Older reports ship with every installation.
 const releases=[
+ {version:'0.1.19',date:'2027-01-01',title:'操作历史与误删恢复',
+  features:['收支记录 → 操作历史。跨账期搜索说明、分类、日期或金额，点开单笔查看修改前后内容。','可按字段撤回某次修改，保留之后的其他改动。在「已删除」中可验证并恢复原流水。','修改和删除记录随账本加密保存。旧版可接续的记录不补造操作时间。'],
+  fixes:['撤回或恢复后，更新收支、分类记忆和各周期预算，清除受影响的过期总结。']},
   {"version":"0.1.18","title":"适配不同电脑的存储路径","features":["新安装按账户隔离，保留已配置的账本。"],"fixes":["更新、下载和重启按原工作区校验。"],"date":"2026-12-30"},
  {version:'0.1.17',date:'2026-12-30',title:'浏览选择客户端文件，支持固定 API 中转地址',
   features:[

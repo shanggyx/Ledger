@@ -1,6 +1,7 @@
 'use strict'
 let closingWindow=false
 async function dismissByUser(){
+ if(OperationsUI.back())return
  if(await Organizer.leave())dismiss()
 }
 async function closeWindow(){
@@ -86,6 +87,7 @@ async function click(action,id,button){
  if(action==='defaultCaps'){for(const [key,v] of Object.entries(InputLimits.defaults))$('#cap-'+key).value=v;return}
  if(['all','none','reviewPage','accept','yearApply','unchecked','stopSuggest','retrySuggest'].includes(action))return reviewAction(action,id)
  if(action==='entryTime')return openEntryTime()
+ if(action.startsWith('history'))return OperationsUI.handle(action,id)
  if(action==='edit'||action==='manual')return edit(id)
  if(action==='saveEntry'){
   const item={id:selectedId,kind:val('editKind'),note:val('note'),amount:AmountMath.read(val('amount')).amount,at:val('when'),timing:entryTiming||null,second:entrySecond,label:val('label'),learn:checked('learn')}

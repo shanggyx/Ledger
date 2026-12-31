@@ -237,6 +237,8 @@ let pendingStorage=false
 async function handle(action,p){
  openVault()
  if(action==='state')return {...snapshot(),draft:vault.read('draft','')}
+ if(action==='historyList')return L.Operations.list(book,p)
+ if(action==='historyPreview')return L.Operations.preview(book,p)
  if(action.startsWith('example'))return exampleAction(action,p)
  if(action.startsWith('workspace'))return storageAction(action,p)
  if(action==='clientChoose')return clients.choose(p.id,p.location,executable,hidden?async()=>({canceled:true}):options=>dialog.showOpenDialog(win,options))
@@ -342,7 +344,7 @@ async function handle(action,p){
  working=true
  try{
   let alerts=[],title=''
-  if(['add','edit','remove','limits','undo'].includes(action)){
+  if(['add','edit','remove','limits','undo','historyApply'].includes(action)){
    if(L.guardRequired(book,action,p))await L.verify(accounts,book,p,action)
    const change=L.apply(book,action,p)
    commit(change.next,action==='add'&&p.batch?p:null);alerts=change.alerts;title=change.title
@@ -370,11 +372,11 @@ async function handle(action,p){
 ipcMain.handle('ledger',async(e,action,p,generation)=>{
  try{
   if(!trusted(e)||storageError)throw Error(storageError||'来源无效')
-  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','organizeResume','organizeSave','organizeDiscard','suggest','draft','add','edit','remove','undo','limits','prefs','model','inputCaps','guard','ack','key','client','clientChoose','report','export','check','install'].includes(action))throw Error('未知操作')
+  if(!['session','register','login','useSaved','resetPassword','logout','recoveryCode','updateProfile','forgetPassword','setRemember','state','exampleDemo','exampleCopy','exampleDownload','workspaceChoose','workspaceStatus','workspacePlan','workspaceMove','import','organize','organizeResume','organizeSave','organizeDiscard','suggest','draft','add','edit','remove','undo','historyList','historyPreview','historyApply','limits','prefs','model','inputCaps','guard','ack','key','client','clientChoose','report','export','check','install'].includes(action))throw Error('未知操作')
   if(moveController||pendingStorage)throw Error('正在检查或迁移工作区，请稍候')
   if(leavingForUpdate||updateController&&action!=='state'&&action!=='draft')throw Error('更新正在进行，请稍候')
   if(p?.confirmed!==true){
-   const sensitive=['logout','forgetPassword','updateProfile','resetPassword','workspaceMove','organizeDiscard','remove','undo'].includes(action)
+   const sensitive=['logout','forgetPassword','updateProfile','resetPassword','workspaceMove','organizeDiscard','remove','undo','historyApply'].includes(action)
     ||action==='register'&&accounts.user
     ||action==='guard'&&book?.prefs.verify==='pin'
     ||action==='recoveryCode'&&accounts.user&&accounts.status().recovery

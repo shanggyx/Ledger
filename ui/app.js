@@ -43,7 +43,7 @@ function dialog(title,body,actions='',wide=false){
  if(!dlg.open)dlg.showModal()
  dlg.querySelector('.inside').scrollTop=0
 }
-function dismiss(){Clarify.close();Organizer.cancel();closeWhen(false);stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
+function dismiss(){OperationsUI.reset();Clarify.close();Organizer.cancel();closeWhen(false);stopSuggestions(review);dlg.close();dlg.replaceChildren();review=null}
 function resetView(){
  clearTimeout(timer);releaseEditor(false);resetBudgets();Organizer.reset()
  screen='home';tab='overview';unit='month';at=B.stamp();from=at.slice(0,8)+'01';to=at.slice(0,10)
@@ -162,7 +162,7 @@ function partialNotice(range){
  return n?`<div class="when-notice sub">${icon('calendar-range')}${numberLabel(n)} 笔只记了大致时间，无法确定是否在本期，未计入本期合计。${btn('roughList','查看这些流水','','link')}</div>`:''
 }
 function home(withInput=true){
- const header=heading('收支记录',btn('undo','撤回','undo-2','outline',state.undo?'title="'+E(state.undo.title)+' Ctrl+Z"':'disabled')+btn('import','导入账单','folder-input','outline'))+tabs([['overview','整体概览'],['list','流水明细']],tab,'tab')+periods()
+ const header=heading('收支记录',btn('historyOpen','操作历史','history','outline')+btn('undo','撤回','undo-2','outline',state.undo?'title="'+E(state.undo.title)+' Ctrl+Z"':'disabled')+btn('import','导入账单','folder-input','outline'))+tabs([['overview','整体概览'],['list','流水明细']],tab,'tab')+periods()
  if(!validPeriod())return header+empty('请检查起止时间，结束不能早于开始','calendar-x')
  if(tab==='list')return header+listView()
  const range=span(),rows=state.rows.filter(r=>B.inside(r,range)).sort((a,b)=>b.at.localeCompare(a.at)),s=B.stats(rows)

@@ -140,7 +140,7 @@ function edit(id){
  <p id="entryBasis" class="sub" hidden></p>
  ${check('learn','记住这个说明的分类，后续同名流水沿用',r?.learn)}
  <div id="budgetHint" class="alert" hidden></div>
- ${r?'<div class="sub">来源 · '+E(r.source)+'</div><div id="guardBox" hidden>'+proof('修改后的')+'</div>':''}</div>`,(r?btn('delete','删除','trash-2','danger'):'')+btn('dismiss','取消','','outline')+modalButton('saveEntry',r?'保存修改':'确认入账'))
+ ${r?'<div class="sub op-entry"><span>来源 · '+E(r.source)+'</span>'+btn('historyEntry','操作历史','history','link')+'</div><div id="guardBox" hidden>'+proof('修改后的')+'</div>':''}</div>`,(r?btn('delete','删除','trash-2','danger'):'')+btn('dismiss','取消','','outline')+modalButton('saveEntry',r?'保存修改':'确认入账'))
  const recalc=()=>{
   const amount=previewAmount($('#amount'))?.cents
   if(r)$('#guardBox').hidden=r.amount===amount&&r.kind===val('editKind')
@@ -181,7 +181,7 @@ async function change(action,data={},msg='已保存'){
  }
  render(true)
  if(result.alerts.length)dialog(action==='limits'&&data.periods?.month&&Object.keys(data.periods).length===1?'已保存 · 月预算超额':'已保存 · 预算超额','<div class="alert">'+E(result.alerts.map(budgetMessage).join('\n'))+'</div>',btn('undo','撤回本次','','outline')+modalButton('dismiss','知道了'))
- else toast(msg,['add','edit','remove','limits'].includes(action))
+ else toast(msg,['add','edit','remove','limits','historyApply'].includes(action))
 }
 function pager(current,count,size,id){
  return `<div class="pager">${btn(id,'上一页','','outline','data-id="-1" '+(!current?'disabled':''))}<span class="sub">${current+1} / ${Math.max(1,Math.ceil(count/size))}</span>${btn(id,'下一页','','outline','data-id="1" '+((current+1)*size>=count?'disabled':''))}</div>`
