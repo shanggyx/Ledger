@@ -1,6 +1,7 @@
 'use strict'
 // Append a release at the top. Older reports ship with every installation.
 const releases=[
+ {version:'0.1.20',date:'2027-01-01',title:'窗口还原图标',features:[],fixes:['最大化时右上角显示两个重叠方框，恢复普通窗口后切回单框。悬停提示和读屏名称同步更新。']},
  {version:'0.1.19',date:'2027-01-01',title:'操作历史与误删恢复',
   features:['收支记录 → 操作历史。跨账期搜索说明、分类、日期或金额，点开单笔查看修改前后内容。','可按字段撤回某次修改，保留之后的其他改动。在「已删除」中可验证并恢复原流水。','修改和删除记录随账本加密保存。旧版可接续的记录不补造操作时间。'],
   fixes:['撤回或恢复后，更新收支、分类记忆和各周期预算，清除受影响的过期总结。']},

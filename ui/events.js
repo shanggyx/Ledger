@@ -1,4 +1,10 @@
 'use strict'
+api.onMaximized(maximized=>{
+ const button=$('.win [data-do=max]')
+ button.classList.toggle('restoring',maximized)
+ button.title=maximized?'还原':'最大化'
+ button.setAttribute('aria-label',button.title)
+})
 let closingWindow=false
 async function dismissByUser(){
  if(OperationsUI.back())return

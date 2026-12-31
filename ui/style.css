@@ -121,7 +121,8 @@ header{padding-right:14px}
 .win button:last-child:hover{background:#e45642;color:white}
 .win svg{width:16px;height:16px;stroke-width:2}
 .win [data-do=max] svg{width:13px;height:13px;stroke-width:2}
-.win .restoring svg{transform:scaleX(-1)}
+.win [data-do=max] .restore-icon{width:16px;height:16px;stroke-width:1.35}
+.win [data-do=max]:not(.restoring) .restore-icon,.win .restoring [data-lucide=square]{display:none}
 .profile{height:34px;padding:4px 7px;gap:7px;font-size:13px;color:#565651;max-width:150px;margin-left:12px}
 .profile svg:first-child{color:#db622a;width:20px;height:20px}
 .profile svg:last-child{width:13px;height:13px;color:#93928d}

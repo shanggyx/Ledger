@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('desktop',{
  cancelIntake(id){ipcRenderer.send('cancel-intake',id)},
  cancelUpdate(){ipcRenderer.send('cancel-update')},
  updateProgress(fn){ipcRenderer.on('update-progress',(_,info)=>fn(info))},
+ onMaximized(fn){ipcRenderer.on('window-maximized',(_,value)=>fn(value))},
  window(action){if(action==='flushed')ipcRenderer.send('flushed');else ipcRenderer.send('window',action)},
  listen(fn){ipcRenderer.on('change',(_,reason)=>fn(reason))}
 })

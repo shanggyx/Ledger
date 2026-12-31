@@ -23,7 +23,13 @@
 <div class="grow"></div><div id="upgrade"></div><div id="bell"></div><div id="account"></div>
 <div class="win" role="group" aria-label="窗口控制">
 <button title="最小化" data-do="min"><i data-lucide="minus"></i></button>
-<button title="最大化" data-do="max"><i data-lucide="square"></i></button>
+<button title="最大化" aria-label="最大化" data-do="max">
+ <i data-lucide="square"></i>
+ <svg class="restore-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+  <path d="M5.5 5.5V3A1 1 0 0 1 6.5 2H13a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-2.5"/>
+  <rect x="2" y="5.5" width="8.5" height="8.5" rx="1"/>
+ </svg>
+</button>
 <button title="关闭" data-do="close"><i data-lucide="x"></i></button></div></header>
 <section id="updatePane" class="card upgrade-box" aria-label="在线更新" hidden></section>
 <div id="notice" hidden></div><main></main></section><dialog id="panel" closedby="none"></dialog><dialog id="whenPicker" aria-labelledby="whenTitle"></dialog><dialog id="clarifications" closedby="none" aria-labelledby="answersTitle" aria-describedby="answerHelp"></dialog><dialog id="sensitive" closedby="none" aria-labelledby="sensitiveTitle" aria-describedby="sensitiveBody"></dialog><div role="status" id="toast"></div>

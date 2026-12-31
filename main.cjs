@@ -443,6 +443,13 @@ async function start(){
   await accounts.restoreOnOpen()
  }catch(e){log(e);storageError='无法打开上次使用的账本。已停止写入，未切换到空工作区。请检查磁盘、路径和权限后重启。'+(storage?.dir||'')+(e.code?'':' '+e.message)}
  win=new BrowserWindow({width:1320,height:904,minWidth:920,minHeight:660,show:false,frame:false,backgroundColor:'#fafaf9',title:'拾账 Ledger',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs'),backgroundThrottling:false,devTools:!app.isPackaged}})
+ // Follow native title-bar double clicks and Windows shortcuts as well as our button.
+ const setMaximized=value=>win.webContents.send('window-maximized',value)
+ const syncWindow=()=>setMaximized(win.isMaximized())
+ win.webContents.on('did-finish-load',syncWindow)
+ win.on('maximize',()=>setMaximized(true))
+ win.on('unmaximize',()=>setMaximized(false))
+ win.on('restore',syncWindow)
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',e=>e.preventDefault())
  win.webContents.session.setPermissionRequestHandler((_,__,cb)=>cb(false))

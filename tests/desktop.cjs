@@ -31,6 +31,20 @@ module.exports=async({win,app,root,tick,progress})=>{
   await pause(600)
   console.log(await run("document.body.innerText.slice(0,200)"))
   await until("!!$('#credentials')")
+  // Exercise the real native event -> preload -> title bar path without showing the window.
+  const checkControl=async maximized=>{
+   const title=maximized?'还原':'最大化'
+   await until("$('.win [data-do=max]').title==='"+title+"'")
+   const control=await run("(()=>{const b=$('.win [data-do=max]');return [b.ariaLabel,...[...b.querySelectorAll('svg')].filter(s=>s.getBoundingClientRect().width).map(s=>s.classList.contains('restore-icon'))]})()")
+   assert.deepEqual(control,[title,maximized])
+   assert.equal(win.isVisible(),false)
+  }
+  await checkControl(false)
+  win.emit('maximize');await checkControl(true)
+  win.emit('unmaximize');await checkControl(false)
+  win.emit('maximize');await checkControl(true)
+  win.emit('restore');await checkControl(false)
+  console.log('PASS: single and overlapping title bar icons, tooltip and accessible name')
   await shot('login')
   const pass='Xv8!U9pz'
   await fill('username','工作账户');await fill('pass',pass);await fill('confirm',pass)
