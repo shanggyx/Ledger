@@ -6,8 +6,8 @@ const {spawnSync}=require('node:child_process')
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 async function exercise(){
  const [root,phase]=process.argv.slice(1)
- const a=require('node:assert/strict'),B=require('./ui/core.js'),L=require('./lib/ledger.cjs')
- const {Accounts}=require('./lib/accounts.cjs'),{Vault}=require('./lib/vault.cjs')
+ const a=require('node:assert/strict'),B=require('../ui/core.js'),L=require('../lib/ledger.cjs')
+ const {Accounts}=require('../lib/accounts.cjs'),{Vault}=require('../lib/vault.cjs')
  const users=new Accounts(root,{isEncryptionAvailable:()=>false})
  const auth={name:'演示预算账户',password:'Sample-Period-42!',remember:false}
  let vault
@@ -45,7 +45,7 @@ test('四档预算在不同进程中依次设置、取消、重启、撤回，0 
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'period-reopen-'))
  for(const phase of ['set','clear','reopen','restored']){
   const rc=spawnSync(process.execPath,['--no-warnings','-e','('+exercise.toString()+')().catch(e=>{console.error(e);process.exitCode=1})',root,phase],
-   {cwd:path.resolve(__dirname,'..'),timeout:25000,windowsHide:true,encoding:'utf8'})
+   {cwd:__dirname,timeout:25000,windowsHide:true,encoding:'utf8'})
   a.equal(rc.status,0,phase+' '+(rc.error||rc.stderr))
  }
 })

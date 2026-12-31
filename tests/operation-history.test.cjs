@@ -137,3 +137,36 @@ test('相同说明的误删恢复不覆盖后来记录的分类记忆，大致�
  a.equal(B.classify(row.note,'out',b.rows).label,'房租')
  a.equal(B.Time.crossMonth(b.rows[1]),true)
 })
+test('撤回单笔修改的撤回、撤回删除都会重算超额提醒，仅提示受影响支出',()=>{
+ let b=start(),id=b.rows[0].id
+ b=post(b,'limits',{periods:Object.fromEntries(Object.keys(B.budgetUnits).map(k=>[k,{正餐:'15',房租:'0'}]))})
+ b=edit(b,id,{amount:'20'})
+ const reverted=move(b,last(b))
+ a.equal(reverted.rows[0].amount,1352)
+ const again=apply(reverted,'undo')
+ a.equal(again.next.rows[0].amount,2000)
+ a.equal(again.alerts.length,4)
+ a.ok(again.alerts.every(msg=>msg.includes('正餐')&&msg.includes('¥5.00')))
+ const removed=post(again.next,'remove',{id})
+ a.deepEqual(apply(removed,'undo').alerts,again.alerts)
+ a.deepEqual(apply(again.next,'undo').alerts,[])
+})
+test('恢复旧版删除或相邻流水已改名的账目时保留当前分类记忆',()=>{
+ for(const legacy of [true,false]){
+  let b=post(L.blank(),'add',{items:[{...row,learn:true},other]})
+  const [first,second]=b.rows
+  b=post(b,'remove',{id:first.id})
+  if(legacy){
+   delete b.operations
+   for(const c of b.history)delete c.eventId
+   b=post(b,'add',{items:[{...row,label:'外卖',learn:true}]})
+  }else b=edit(b,second.id,{note:row.note,label:'外卖',learn:true})
+  const saved=b.rows
+  const deletion=list(b,{deleted:true}).items[0]
+  b=move(b,deletion.id)
+  a.equal(B.classify(row.note,'out',b.rows).label,'外卖')
+  a.equal(B.classify(row.note,'out',B.learned(b.rows)).label,'外卖')
+  a.deepEqual(b.rows.find(r=>r.id===first.id),first)
+  a.deepEqual(post(b,'undo').rows,saved)
+ }
+})

@@ -180,7 +180,7 @@ async function change(action,data={},msg='已保存'){
   if(data.batch&&!data.keepDraft){releaseEditor(false);files=[];draft='';force='';localOnce=false;review=null;await flush()}
  }
  render(true)
- if(result.alerts.length)dialog(action==='limits'&&data.periods?.month&&Object.keys(data.periods).length===1?'已保存 · 月预算超额':'已保存 · 预算超额','<div class="alert">'+E(result.alerts.map(budgetMessage).join('\n'))+'</div>',btn('undo','撤回本次','','outline')+modalButton('dismiss','知道了'))
+ if(result.alerts.length)dialog(action==='undo'?'已撤回 · 预算超额':action==='limits'&&data.periods?.month&&Object.keys(data.periods).length===1?'已保存 · 月预算超额':'已保存 · 预算超额','<div class="alert">'+E(result.alerts.map(budgetMessage).join('\n'))+'</div>',(action==='undo'?'':btn('undo','撤回本次','','outline'))+modalButton('dismiss','知道了'))
  else toast(msg,['add','edit','remove','limits','historyApply'].includes(action))
 }
 function pager(current,count,size,id){
