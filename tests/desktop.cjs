@@ -35,8 +35,8 @@ module.exports=async({win,app,root,tick,progress})=>{
   const checkControl=async maximized=>{
    const title=maximized?'还原':'最大化'
    await until("$('.win [data-do=max]').title==='"+title+"'")
-   const control=await run("(()=>{const b=$('.win [data-do=max]');return [b.ariaLabel,...[...b.querySelectorAll('svg')].filter(s=>s.getBoundingClientRect().width).map(s=>s.classList.contains('restore-icon'))]})()")
-   assert.deepEqual(control,[title,maximized])
+   const control=await run("(()=>{const b=$('.win [data-do=max]');return [b.ariaLabel,b.offsetWidth,b.offsetHeight,...[...b.querySelectorAll('svg')].map(s=>s.getBoundingClientRect().width)]})()")
+   assert.deepEqual(control,[title,34,28,...(maximized?[0,12]:[13,0])])
    assert.equal(win.isVisible(),false)
   }
   await checkControl(false)
