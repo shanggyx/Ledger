@@ -347,6 +347,7 @@ async function handle(action,p){
   if(['add','edit','remove','limits','undo','historyApply'].includes(action)){
    if(L.guardRequired(book,action,p))await L.verify(accounts,book,p,action)
    const change=L.apply(book,action,p)
+   if(change.unchanged)return {state:snapshot(),alerts:[],unchanged:true}
    commit(change.next,action==='add'&&p.batch?p:null);alerts=change.alerts;title=change.title
   }else if(action==='model'){
    const prefs=L.selectModel(book.prefs,p.provider)

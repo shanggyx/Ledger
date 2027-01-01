@@ -77,12 +77,20 @@ const LedgerTime=(()=>{
  }
  function overlap(r,[a,b]){
   if(!rough(r)||start(r)>b.slice(0,10)||end(r)<a.slice(0,10)||contained(r,a,b))return false
-  if(a.slice(0,10)===b.slice(0,10)){
-   const i=days.indexOf(r.timing.slot)
-   if(i>0)return +b.slice(11,13)>=partStarts[i-1]&&+a.slice(11,13)<partStarts[i]
-   if(i<0)return r.at.slice(11)>=a.slice(11,16)&&r.at.slice(11)<=b.slice(11,16)
-  }
-  return true
+  const first=a.slice(0,10),last=b.slice(0,10)
+  const i=days.indexOf(r.timing.slot)
+  if(i===0)return true
+  // A multi-day estimate can intersect either edge or an entire middle day.
+  // Compare seconds within each date. Live windows exclude the starting second.
+  const seconds=t=>Number(t.slice(11,13))*3600+Number(t.slice(14,16))*60
+  const low=seconds(a)+(a.length===16?0:Number(a.slice(17))+1)
+  const high=seconds(b)+(b.length===16?59:Number(b.slice(17)))
+  const lo=i>0?partStarts[i-1]*3600:seconds(r.at)+(r.second||0)
+  const hi=i>0?partStarts[i]*3600-1:lo
+  if(first===last)return hi>=low&&lo<=high
+  if(start(r)<=first&&hi>=low||end(r)>=last&&lo<=high)return true
+  if(start(r)>first&&start(r)<last||end(r)>first&&end(r)<last)return true
+  return start(r)<=first&&end(r)>=last&&Date.parse(last)-Date.parse(first)>86400000
  }
  function bucket(r,size){
   if(unknownClock(r)&&size>10||broad(r)&&r.at.slice(0,size)!==end(r).slice(0,size))return '?'

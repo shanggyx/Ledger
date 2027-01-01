@@ -166,6 +166,7 @@ function undo(){
 async function change(action,data={},msg='已保存'){
  const result=await send(action,{...data,revision:state.revision})
  state=result.state
+ if(result.unchanged){if(dlg.open)dismiss();toast('流水没有变化');return}
  if(action==='limits')budgetDrafts.clear()
  if(dlg.open)dismiss()
  if(action==='add'){
@@ -194,7 +195,8 @@ function listView(){
  <div id="partialFilter"></div><div class="card" id="list"></div>`
 }
 function renderList(){
- const range=span(),rows=state.rows.filter(r=>(partialOnly?B.Time.overlap(r,range):allTime||B.inside(r,range))&&(!kind||kind===r.kind)&&(!group||group===r.label||group===B.cat(r.label).group)&&[r.note,r.label,B.cat(r.label).group,r.source,B.decimal(r.amount)].join(' ').toLowerCase().includes(q.toLowerCase().trim())).sort((a,b)=>sort==='new'?b.at.localeCompare(a.at):sort==='old'?a.at.localeCompare(b.at):b.amount-a.amount)
+ const query=q.toLowerCase().trim(),matchesAmount=B.amountMatcher(query)
+ const range=span(),rows=state.rows.filter(r=>(partialOnly?B.Time.overlap(r,range):allTime||B.inside(r,range))&&(!kind||kind===r.kind)&&(!group||group===r.label||group===B.cat(r.label).group)&&(!query||matchesAmount(r)||[r.note,r.label,B.cat(r.label).group,r.source].join(' ').toLowerCase().includes(query))).sort((a,b)=>sort==='new'?b.at.localeCompare(a.at):sort==='old'?a.at.localeCompare(b.at):b.amount-a.amount)
  $('#partialFilter').innerHTML=partialOnly?'<div class="when-notice sub">仅显示与本期重叠、时间不够精确的流水。'+btn('roughClear','返回本期','','link')+'</div>':allTime?'':partialNotice(range)
  const s=B.stats(rows)
  page=Math.max(0,Math.min(page,Math.ceil(rows.length/50)-1))

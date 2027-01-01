@@ -51,6 +51,15 @@ const Book=(()=>{
  }
  const decimal=n=>(n/100).toFixed(2)
  const money=n=>(n<0?'−':'')+'¥'+decimal(Math.abs(n)).replace(/\B(?=(\d{3})+\.)/g,',')
+ // Normalize the same formats shown on the ledger and history cards once per query.
+ function amountMatcher(query){
+  const raw=query.normalize('NFKC').trim().replace(/^−/,'-')
+  const match=/^([+-]?)\s*¥?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{0,2})?)$/.exec(raw)
+  if(!match)return ()=>false
+  const kind=match[1]==='+'?'in':match[1]==='-'?'out':''
+  const value=match[2].replaceAll(',','')
+  return row=>(!kind||kind===row.kind)&&decimal(row.amount).includes(value)
+ }
  const pad=n=>String(n).padStart(2,'0')
  const date=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
  const stamp=(d=new Date())=>date(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())
@@ -251,6 +260,6 @@ const Book=(()=>{
   if(!['day','week','month'].includes(freq))return null
   return period(freq,shift(now,freq,-1))
  }
- return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgetUnits,budgetLimits,currentOver,budgetTracker,budgetUsage,budgets,warnings,report,autoSpan}
+ return {Time,groups,categories,cat,norm,learned,classify,cents,decimal,money,amountMatcher,pad,date,stamp,precise,moment,liveChange,valid,shift,period,range,inside,sum,stats,by,budgetUnits,budgetLimits,currentOver,budgetTracker,budgetUsage,budgets,warnings,report,autoSpan}
 })()
 if(typeof module!=='undefined')module.exports=Book

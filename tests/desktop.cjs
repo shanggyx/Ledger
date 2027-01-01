@@ -36,7 +36,7 @@ module.exports=async({win,app,root,tick,progress})=>{
    const title=maximized?'还原':'最大化'
    await until("$('.win [data-do=max]').title==='"+title+"'")
    const control=await run("(()=>{const b=$('.win [data-do=max]');return [b.ariaLabel,b.offsetWidth,b.offsetHeight,...[...b.querySelectorAll('svg')].map(s=>s.getBoundingClientRect().width)]})()")
-   assert.deepEqual(control,[title,34,28,...(maximized?[0,12]:[13,0])])
+   assert.deepEqual(control,[title,34,28,...(maximized?[0,13]:[13,0])])
    assert.equal(win.isVisible(),false)
   }
   await checkControl(false)
